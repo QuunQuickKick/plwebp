@@ -70,6 +70,12 @@ if (-not (Test-Path -LiteralPath $checkVersionScript)) { Fail 'tools\check-versi
 & $checkVersionScript
 if ($LASTEXITCODE -ne 0) { Fail 'version consistency check failed.' }
 
+# Verify that the vendored common core matches its fixed-commit pin file.
+$checkCommonScript = Join-Path $root 'common\pltools-common\tools\check-import.ps1'
+if (-not (Test-Path -LiteralPath $checkCommonScript)) { Fail 'common core check-import.ps1 not found.' }
+& $checkCommonScript
+if ($LASTEXITCODE -ne 0) { Fail 'common core snapshot check failed.' }
+
 # --- Locate Visual Studio Build Tools --------------------------------------
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (-not (Test-Path $vswhere)) { Fail 'vswhere.exe not found. Install Visual Studio 2022 Build Tools.' }
@@ -230,6 +236,7 @@ Copy-Item $docsSrc (Join-Path $distDir 'docs') -Recurse -Force
 $libwebpCopying = Join-Path $root 'libwebp\COPYING'
 $libwebpPatents = Join-Path $root 'libwebp\PATENTS'
 Copy-RequiredFile (Join-Path $root 'LICENSE') $licDir 'LICENSE.plwebp'
+Copy-RequiredFile (Join-Path $root 'common\pltools-common\LICENSE') $licDir 'LICENSE.pltools-common'
 Copy-RequiredFile $libwebpCopying $licDir 'LICENSE.libwebp'
 Copy-RequiredFile $libwebpPatents $licDir 'PATENTS.libwebp'
 if ((Get-FileHash -LiteralPath $libwebpCopying -Algorithm SHA256).Hash -ne

@@ -6,9 +6,12 @@ distribution (`plwebp-<version>-windows-x64.zip`, in `licenses/`) and are also
 present in the corresponding source directories / submodules.
 
 The plwebp-specific code in this repository is licensed under the BSD-3-Clause
-license, Copyright (c) 2026 QQK; see `LICENSE`. The components below remain
-under their own licenses; all of them are permissive and compatible with
-BSD-3-Clause.
+license, Copyright (c) 2026 QQK; see `LICENSE`. Generic helpers come from the
+separate **pltools common core** project, also BSD-3-Clause, Copyright (c) 2026
+QQK, vendored at a fixed commit under `common/pltools-common/` (see
+`common/pltools-common.pin.json`). Its license text is bundled as
+`licenses/LICENSE.pltools-common`. The components below remain under their own
+licenses; all of them are permissive and compatible with BSD-3-Clause.
 
 plwebp is an unofficial tool. It is not affiliated with, sponsored by, or
 endorsed by Google LLC, the WebM Project, DxO Labs, or any other project or
