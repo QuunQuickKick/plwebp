@@ -32,7 +32,7 @@
 
 #include "common.h"
 #include "encode.h"
-#include "exif.h"
+#include "pl/exif.h"
 #include "win_decode.h"
 #include "pl/atomic_write.h"
 #include "pl/console.h"

@@ -3,7 +3,7 @@
 //
 // EXIF extraction (JPEG APP1 / PNG eXIf) and TIFF -> EXIF APP1 rebuilding
 // from WIC metadata.
-#include "exif.h"
+#include "pl/exif.h"
 
 #include <propvarutil.h>
 #include <wrl/client.h>
@@ -13,7 +13,7 @@
 #include <cwchar>
 #include <cwctype>
 
-#include "common.h"
+#include "pl/file_io.h"
 
 using Microsoft::WRL::ComPtr;
 
