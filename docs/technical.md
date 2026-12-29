@@ -21,7 +21,7 @@
    - 変換は `WICBitmapDitherTypeNone`。16bit 以上の入力は WIC が 8bit へ縮小するため、`source_16bit` を立てて `note:` を出す（ビット完全一致にはならない）。WIC は回転しないため、画素と EXIF Orientation は整合したまま保持される。
    - 出力は密に詰めた BGR（3 バイト/画素）または BGRA（4 バイト/画素、非乗算アルファ）。`has_alpha` は 255 未満のアルファが存在するときだけ true。
    - 画素バッファは 2GiB 上限、CopyPixels の 32bit サイズ上限を超えないことを確認する。16383×16383 の BGRA は約 1.07GiB で上限内。
-   - ICC は `GetColorContexts`（PNG の iCCP、TIFF のタグ 34675 へのフォールバックあり）、EXIF/XMP は JPEG の APP1、PNG の `eXIf` / 非圧縮 iTXt、TIFF の WIC メタデータ（EXIF 再構築、XMP タグ 700）から取得。BMP / GIF は EXIF / XMP なし。取得部分は兄弟ツールと共通の `exif.cc`。
+   - ICC は `GetColorContexts`（PNG の iCCP、TIFF のタグ 34675 へのフォールバックあり）。EXIF は JPEG の APP1、PNG の `eXIf`、TIFF はクラシック TIFF の IFD を直接解析して APP1 を構築する（IFD0 の未知タグ・Rating、ExifIFD / GPS / Interop の全タグ、MakerNote のバイト列を保持。画像構造タグと IFD1 サムネイルは除外）。BigTIFF や解析失敗時は WIC のメタデータから再構築し `note:` を出す。XMP は JPEG の APP1、PNG の非圧縮 iTXt、TIFF の WIC タグ 700 → クラシック TIFF 直接解析から取得。BMP / GIF は EXIF / XMP なし。取得部分は兄弟ツールと共通の `exif.cc` / `tiff_exif.cc`。
 
 3. **出力名の決定**
    - `temp_suffixes`（既定 `_DxO` / `_openWith`）に一致する接尾辞を除去し、`元名 + suffix（既定 _webp） + .webp` を生成する。

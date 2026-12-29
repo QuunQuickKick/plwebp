@@ -366,7 +366,17 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
     bool reader_ok = false;
     if (SUCCEEDED(frame->GetMetadataQueryReader(&reader)) && reader) {
       reader_ok = true;
-      BuildExifFromWic(reader.Get(), &out->exif);
+    }
+    const TiffExifStatus exif_st =
+        ExtractExifFromTiffFile(path, kMaxExifBytes, &out->exif, warnings);
+    if ((exif_st == TiffExifStatus::kUnsupported ||
+         exif_st == TiffExifStatus::kMalformed) &&
+        reader_ok) {
+      if (BuildExifFromWic(reader.Get(), &out->exif) && warnings) {
+        warnings->push_back(
+            "TIFF EXIF was rebuilt from WIC metadata; some tags may be "
+            "missing");
+      }
     }
     XmpStatus st = XmpStatus::kNone;
     if (reader_ok) {

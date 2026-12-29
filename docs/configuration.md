@@ -25,7 +25,7 @@
 
 | キー | 既定値 | 説明 |
 |---|---|---|
-| `keep_exif` | `true` | EXIF を保持。WebP の EXIF チャンクには `Exif\0\0` を除いた生の TIFF 構造で格納する。壊れた EXIF は警告を出してスキップ。WebP には独立した回転チャンクがないため、`keep_exif=false` では Orientation も失われる |
+| `keep_exif` | `true` | EXIF を保持。TIFF はクラシック TIFF の IFD を直接解析し、IFD0 の未知タグ・Rating、ExifIFD / GPS / Interop の全タグ、MakerNote のバイト列を保持する（画像構造タグと IFD1 サムネイルは除く）。BigTIFF・解析失敗時は WIC 再構築にフォールバックして `note:` を出し、上限超過時は MakerNote など大きなタグから省略して `note:` を出す。WebP の EXIF チャンクには `Exif\0\0` を除いた生の TIFF 構造で格納する。壊れた EXIF は警告を出してスキップ。WebP には独立した回転チャンクがないため、`keep_exif=false` では Orientation も失われる |
 | `keep_icc` | `true` | ICC プロファイルをそのまま ICCP チャンクへ埋め込む。サイズ（128B〜約 16MiB）、`acsp` 署名、色空間 `RGB ` を検証し、GRAY / CMYK などや不正なプロファイルはスキップして `note:` を出す。ICC を埋め込まない場合は sRGB 扱い |
 | `keep_xmp` | `true` | XMP を `XMP ` チャンクへ保持（16 MiB 以下）。PNG は非圧縮 iTXt の `XML:com.adobe.xmp`、JPEG は標準 XMP APP1 のみ。Extended XMP は非対応。BMP / GIF は EXIF / XMP を持たない |
 

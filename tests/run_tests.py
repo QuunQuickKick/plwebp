@@ -45,6 +45,29 @@ def check(cond, msg):
         print("FAIL:", msg)
 
 
+def check_tiff_metadata(ex, label):
+    """Checks tags that the direct TIFF EXIF extraction must preserve."""
+    check(ex.get(271) == "TestMake", f"{label}: Make missing")
+    ifd = ex.get_ifd(0x8769)
+
+    def tag(t, default=None):
+        v = ex.get(t)
+        return ifd.get(t, default) if v is None else v
+
+    check(tag(18246) == 0, f"{label}: RatingPercent not preserved")
+    check(tag(18249) == 4, f"{label}: Rating not preserved")
+    check(tag(65000) == make_testdata.RICH_UNKNOWN_TAG,
+          f"{label}: unknown IFD0 tag not preserved")
+    check(ifd.get(42036) == "Test Lens 50mm f/1.8",
+          f"{label}: LensModel not preserved")
+    check(ifd.get(37510) == make_testdata.RICH_USER_COMMENT,
+          f"{label}: UserComment not preserved")
+    check(ifd.get(37500) == make_testdata.RICH_MAKER_NOTE,
+          f"{label}: MakerNote not preserved byte-for-byte")
+    gps = ex.get_ifd(0x8825)
+    check(gps.get(18) == "WGS-84", f"{label}: GPSMapDatum not preserved")
+
+
 def run(args, cwd=None):
     p = subprocess.run(
         [EXE, "--no-gui"] + args,
@@ -252,6 +275,9 @@ def main():
           "EXIF chunk must not start with the JPEG APP1 'Exif\\0\\0' prefix")
     check(info["exif"][:4] in (b"II*\x00", b"MM\x00*"),
           f"EXIF chunk TIFF header: {info['exif'][:4]!r}")
+    ex = Image.Exif()
+    ex.load(b"Exif\x00\x00" + info["exif"])
+    check_tiff_metadata(ex, "webp default")
     check(info["xmp"] == XMP, f"XMP chunk: {len(info['xmp'])} vs {len(XMP)}")
     dec = decode_image(p)
     check(dec.format == "WEBP" and dec.mode == "RGB" and dec.size == (1800, 1200),
