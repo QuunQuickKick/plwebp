@@ -24,7 +24,7 @@ WebP は 8bit のみです。16bit TIFF でエクスポートしても 8bit に�
 - **グレースケール入力は RGB として保存**されます（WebP にグレースケール形式はないため、R=G=B の画素になります）。グレースケール用の GRAY ICC プロファイルは RGB データに適用できないため埋め込まず、`note:` を出して sRGB 扱いにします（RGB プロファイルはそのまま保持）。
 - **EXIF の Orientation はタグとしてそのまま保持**し、画素は回転しません。WebP には AVIF の `irot`/`imir` のような独立した回転情報がなく、EXIF Orientation を無視するビューアも多いため、回転情報付きの入力では表示が意図と異なる場合があります。`--no-exif` を付けると Orientation も失われます。
 - ICC プロファイルを埋め込まない場合（`--no-icc` や元画像に ICC がない場合）は **sRGB** として扱われます（WebP の仕様）。
-- ロッシー WebP（VP8）は常に **4:2:0** です。色エッジの滲みを抑えたい場合は `sharp_yuv=true`（`--sharp-yuv`）や `lossless=true` を検討してください。
+- ロッシー WebP（VP8）は常に **4:2:0** です。既定では色エッジの滲みを抑えるため `sharp_yuv=true` を有効にしています。さらに画質を優先する場合は `lossless=true` を検討してください。
 - アニメーション WebP には対応しません（静止画 1 枚のみ）。GIF 入力は 1 フレーム目だけを使います。
 - 入力としての WebP デコードは非対応です（WebP → WebP の再エンコードはできません）。
 - PhotoLab のバージョンによって中間ファイルの接尾辞が異なる場合は、`plwebp.ini` の `temp_suffixes` に追加してください（既定: `_DxO`, `_openWith`）。
@@ -48,7 +48,7 @@ plwebp.exe [OPTIONS] INPUT [INPUT...]
 
 | オプション | 説明 |
 |---|---|
-| `-q, --quality N` | 0〜100（既定 80）。ロッシーでは画質（100 でも非可逆。画素ロスレスは `--lossless`）。`--lossless` 時は圧縮の手間（0 = 速い・大きい、100 = 遅い・高圧縮） |
+| `-q, --quality N` | 0〜100（既定 90、JPEG 品質90相当を目安）。ロッシーでは画質（100 でも非可逆。画素ロスレスは `--lossless`）。`--lossless` 時は圧縮の手間（0 = 速い・大きい、100 = 遅い・高圧縮） |
 | `--lossless` | ロスレス WebP（VP8L）でエンコード。INI の `lossless=false` を上書き |
 | `--lossy` | ロッシー WebP（VP8、4:2:0）でエンコード。INI の `lossless=true` を上書き |
 | `-m, --method N` | 速度と圧縮率のバランス 0〜6（大きいほど低速・高圧縮、既定 4） |
@@ -82,7 +82,7 @@ plwebp.exe [OPTIONS] INPUT [INPUT...]
 ### 実行例
 
 ```powershell
-# 既定設定（lossy VP8、quality 80、method 4、preset default）
+# 既定設定（lossy VP8、quality 90、method 4、preset default、sharp YUV）
 plwebp.exe photo.tif
 
 # 高画質・低速（quality 90、method 6、sharp YUV）

@@ -11,7 +11,7 @@
 ## 特徴
 
 - PhotoLab 9 の中間ファイル（`元名_DxO.tif`、`元名_openWith.tif`）を自動検出し、`元名_webp.webp` を生成して中間 TIFF を削除
-- 既定は **ロッシー WebP（VP8、4:2:0、8bit）**、`quality=80`、`method=4`、`preset=default`
+- 既定は **ロッシー WebP（VP8、4:2:0、8bit）**、`quality=90`（JPEG 品質90相当を目安）、`method=4`、`preset=default`、`sharp_yuv=true`（色エッジの滲み軽減）
 - **ロスレス WebP（VP8L）**：`--lossless` / `lossless=true`。8bit 入力は画素完全一致。16bit 入力は 8bit に縮小されるため完全一致にはならない
 - **アルファチャンネル対応**：透過 PNG / TIFF / GIF を RGBA のまま WebP に保存。ロッシー時は `ALPH` チャンク、ロスレス時は VP8L 内に格納。全画素不透明ならアルファを落として RGB で保存
 - **EXIF・ICC・XMP を保持**：EXIF は `Exif\0\0` を除いた生の TIFF 構造で EXIF チャンクへ、ICC は ICCP へそのまま、XMP は `XMP ` チャンクへ格納。`--no-exif` / `--no-icc` / `--no-xmp` で個別に無効化可能
@@ -39,11 +39,11 @@ GitHub の Releases から **`plwebp-<version>-windows-x64.zip`** をダウン�
 ## コマンドライン例
 
 ```powershell
-# 既定設定でエンコード（photo.tif -> photo_webp.webp、lossy VP8、quality 80、method 4）
+# 既定設定でエンコード（photo.tif -> photo_webp.webp、lossy VP8、quality 90、method 4、sharp YUV）
 .\dist\plwebp.exe photo.tif
 
-# 高画質・低速（quality 90、method 6、sharp YUV）
-.\dist\plwebp.exe -q 90 -m 6 --sharp-yuv photo.tif
+# 高画質・低速（quality 95、method 6、sharp YUV）
+.\dist\plwebp.exe -q 95 -m 6 --sharp-yuv photo.tif
 
 # 8bit 入力を画素ロスレスで（VP8L）
 .\dist\plwebp.exe --lossless photo.png

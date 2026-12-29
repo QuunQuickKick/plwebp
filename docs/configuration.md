@@ -10,11 +10,11 @@
 
 | キー | 既定値 | 説明 |
 |---|---|---|
-| `quality` | `80` | 0〜100。ロッシーでは画質（大きいほど高画質）。`lossless=true` では圧縮の手間（0 = 速いが大きい、100 = 遅いが高圧縮）。100 でもロッシーは非可逆なので、画素ロスレスには `lossless=true` が必要 |
+| `quality` | `90` | 0〜100。ロッシーでは画質（大きいほど高画質）。既定の 90 は JPEG 品質90相当を目安にした値。`lossless=true` では圧縮の手間（0 = 速いが大きい、100 = 遅いが高圧縮）。100 でもロッシーは非可逆なので、画素ロスレスには `lossless=true` が必要 |
 | `lossless` | `false` | `true` でロスレス（VP8L）。8bit 入力は可視画素が完全一致。16bit 以上の入力は 8bit に縮小されるため完全一致にはならない |
 | `method` | `4` | 0〜6。速度と圧縮率のバランス（大きいほど低速・高圧縮）。libwebp の `method` をそのまま指定 |
 | `preset` | `default` | libwebp プリセット: `default`、`picture`、`photo`、`drawing`、`icon`、`text`。`photo` は屋外写真向け、`picture` は屋内・ポートレート向け、`drawing` は線画向け、`icon` は小さいカラフルな画像向け、`text` は文字画像向け |
-| `sharp_yuv` | `false` | `true` でロッシー時の RGB→YUV 変換を高精度・低速にする（色エッジの滲み軽減）。`lossless=true` では無視 |
+| `sharp_yuv` | `true` | `true` でロッシー時の RGB→YUV 変換を高精度・低速にする（色エッジの滲み軽減）。既定で有効。`lossless=true` では無視 |
 | `exact` | `false` | `true` で完全透明画素（alpha=0）の下の RGB を保持する。ロスレスでは出力にもそのまま保持し、既定は圧縮優先で破棄。ロッシーでは libwebp による透明領域の色クリーンアップ（透明ブロックの平坦化）を省略する |
 | `alpha_quality` | `100` | 0〜100。アルファの品質（100 = 可逆）。100 未満でロッシー時のアルファが非可逆になる。`lossless=true` では無視（VP8L のアルファは常に可逆） |
 | `multithread` | `true` | libwebp のマルチスレッドエンコード（`thread_level` の ON/OFF のみ。スレッド数は指定できない）。libwebp 1.6.0 ではロスレス出力は単一スレッドと同一になる |
@@ -54,24 +54,25 @@
 ### 汎用（既定）
 
 ```ini
-quality=80
+quality=90
 lossless=false
 method=4
 preset=default
+sharp_yuv=true
 ```
 
-写真では 8bit・4:2:0 の VP8 になり、Web 配信や閲覧用途でサイズと画質のバランスが取れます。
+写真では 8bit・4:2:0 の VP8 になり、Web 配信や閲覧用途でサイズと画質のバランスが取れます。`sharp_yuv=true` で固定 4:2:0 の色エッジの滲みを抑えます。
 
 ### 画質重視（時間をかけてよい場合）
 
 ```ini
-quality=90
+quality=95
 lossless=false
 method=6
 sharp_yuv=true
 ```
 
-色エッジの滲みを抑えつつ、JPEG より小さいファイルを狙う設定です。`sharp_yuv=true` と `method=6` はエンコードを遅くします。
+色エッジの滲みを抑えつつ、JPEG より小さいファイルを狙う設定です。`method=6` はエンコードを遅くします。
 
 ### 8bit 素材の画素ロスレス（アーカイブ・グラフィック向け）
 

@@ -229,11 +229,11 @@ def main():
     rc, out, err = run(["-o", outdir, data("photo_srgb_8.tif")])
     p = os.path.join(outdir, "photo_srgb_8_webp.webp")
     check(rc == 0 and os.path.exists(p), f"default: rc={rc} err={err!r}")
-    check(f"plwebp {version} | libwebp 1.6.0 (libwebpmux 1.6.0) | quality 80 | "
-          "method 4 | preset default | sharp_yuv off | exact off | "
+    check(f"plwebp {version} | libwebp 1.6.0 (libwebpmux 1.6.0) | quality 90 | "
+          "method 4 | preset default | sharp_yuv on | exact off | "
           "alpha_quality 100 | multithread yes | exif on | icc on | xmp on" in out,
           f"default header: {out.splitlines()[0] if out else ''!r}")
-    check("| quality 80 | method 4 | preset default | sharp_yuv off | "
+    check("| quality 90 | method 4 | preset default | sharp_yuv on | "
           "exact off | alpha_quality 100 | alpha no |" in out,
           f"default per-file log: {out!r}")
     check("ICC yes | EXIF yes | XMP yes" in out, f"default metadata log: {out!r}")
@@ -302,7 +302,7 @@ def main():
     rc, out, err = run(["-o", outdir, "--lossless", "--suffix", "_ll",
                         data("photo_srgb_8.png")])
     p_ll = os.path.join(outdir, "photo_srgb_8_ll.webp")
-    check(rc == 0 and "lossless (quality 80 = compression effort) | "
+    check(rc == 0 and "lossless (quality 90 = compression effort) | "
           "method 4 | preset default" in out,
           f"lossless: rc={rc} out={out!r}")
     info = parse_ok(p_ll, "lossless")
@@ -937,8 +937,8 @@ def main():
           f"missing config: rc={rc} err={err!r}")
     check(os.path.exists(INI), "plwebp.ini missing from repository")
     ini_text = read_bytes(INI).decode("utf-8")
-    for needle in ["quality=80", "lossless=false", "method=4",
-                   "preset=default", "sharp_yuv=false", "exact=false",
+    for needle in ["quality=90", "lossless=false", "method=4",
+                   "preset=default", "sharp_yuv=true", "exact=false",
                    "alpha_quality=100", "multithread=true", "suffix=_webp"]:
         check(needle in ini_text, f"plwebp.ini should contain {needle}")
 

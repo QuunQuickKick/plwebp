@@ -110,7 +110,7 @@ void PrintHelp(Output* out) {
       L"with delete_temp / --keep-temp).\r\n"
       L"\r\n"
       L"Encoding options (override plwebp.ini next to the exe):\r\n"
-      L"  -q, --quality N        Quality 0..100, higher = better (default 80).\r\n"
+      L"  -q, --quality N        Quality 0..100, higher = better (default 90).\r\n"
       L"                         Lossy is still lossy at 100; use --lossless for\r\n"
       L"                         pixel-lossless output. With --lossless, quality\r\n"
       L"                         is the compression effort (0 = fast, 100 = best).\r\n"
@@ -508,14 +508,14 @@ struct CliOverrides {
   // effort) modes, so -q/--quality never changes the lossless flag.
   // --lossless / --lossy explicitly choose the mode.
   bool has_quality = false;
-  int quality = 80;
+  int quality = 90;
   int lossless = -1;  // -1 = keep ini/default, 0 = lossy, 1 = lossless
   bool has_method = false;
   int method = 4;
   bool has_preset = false;
   pl::WebpPreset preset = pl::WebpPreset::kDefault;
   bool has_sharp_yuv = false;
-  bool sharp_yuv = false;
+  bool sharp_yuv = true;
   bool has_exact = false;
   bool exact = false;
   bool has_alpha_quality = false;
