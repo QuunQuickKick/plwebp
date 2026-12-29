@@ -134,6 +134,21 @@ def main():
     if not pil_features.check("webp"):
         print("FAIL: Pillow in this environment does not support WebP")
         sys.exit(1)
+    required_data = [
+        "photo_srgb_8.tif", "photo_srgb_8.png", "photo_srgb_16.png",
+        "photo_srgb_16.tif", "photo_srgb_16_lzw.tif",
+        "photo_srgb_16_deflate.tif", "photo_srgb_16_packbits.tif",
+        "photo_srgb.jpg", "photo_srgb_8.bmp",
+        "photo_srgb_8.gif", "photo_rgba_8.png", "photo_alpha_8.png",
+        "photo_gray_alpha_8.png", "indexed_alpha_8.png",
+        "gray_grayicc_8.png", "photo_bad_icc_8.png", "photo_orient6_8.png",
+        "gray_8.png", "gray_16.tif", "photo_widegamut_16.tif",
+    ]
+    missing_data = [n for n in required_data if not os.path.isfile(data(n))]
+    if missing_data:
+        print("FAIL: missing tests/data files: " + ", ".join(missing_data))
+        print("Run: .venv\\Scripts\\python.exe tests\\make_testdata.py")
+        sys.exit(1)
     if os.path.isdir(WORK):
         shutil.rmtree(WORK)
     os.makedirs(WORK)
@@ -396,6 +411,21 @@ def main():
     check(mean_abs_diff(got_la[opaque, :3], alpha_src[opaque, :3]) < 8.0,
           "lossy alpha opaque RGB diff too large")
 
+    # --exact in lossy mode skips libwebp's transparent-area color cleanup
+    # (the alpha plane must still be lossless at alpha_quality=100).
+    rc, out, err = run(["-o", outdir, "-q", "80", "--exact", "--suffix", "_lexact",
+                        data("photo_alpha_8.png")])
+    p_lex = os.path.join(outdir, "photo_alpha_8_lexact.webp")
+    check(rc == 0 and "| exact on |" in out and "| alpha yes |" in out,
+          f"lossy exact log: rc={rc} out={out!r} err={err!r}")
+    info = parse_ok(p_lex, "lossy exact")
+    check(info["chunk_ids"] == [b"VP8X", b"ALPH", b"VP8 "],
+          f"lossy exact chunks: {info['chunk_ids']}")
+    check(np.array_equal(rgba_array(decode_image(p_lex))[..., 3], alpha_src[..., 3]),
+          "lossy --exact should keep the alpha plane lossless at alpha_quality=100")
+    check(read_bytes(p_lex) != read_bytes(p_la),
+          "lossy --exact should skip the transparent-area cleanup and change the output")
+
     # alpha_quality < 100 makes alpha lossy (lossy mode only).
     rc, out, err = run(["-o", outdir, "-q", "80", "--alpha-quality", "30",
                         "--suffix", "_aq30", data("photo_alpha_8.png")])
@@ -431,6 +461,66 @@ def main():
     dec_ga = decode_image(p_ga)
     check(dec_ga.mode == "RGBA" and np.array_equal(rgba_array(dec_ga), ga_src),
           "gray+alpha lossless --exact should preserve all RGBA values")
+
+    # Indexed (palette) PNG with a transparent entry: WIC reports indexed
+    # formats without SupportsTransparency(), so the BGRA scan must catch it.
+    idx_src = rgba_array(decode_image(data("indexed_alpha_8.png")))
+    check((idx_src[..., 3] == 0).any() and (idx_src[..., 3] == 255).any(),
+          "indexed palette test input should contain transparent and opaque pixels")
+    rc, out, err = run(["-o", outdir, "--lossless", "--exact", "--suffix", "_idx",
+                        data("indexed_alpha_8.png")])
+    p_idx = os.path.join(outdir, "indexed_alpha_8_idx.webp")
+    check(rc == 0 and os.path.exists(p_idx) and "| alpha yes |" in out,
+          f"indexed alpha: rc={rc} out={out!r} err={err!r}")
+    info = parse_ok(p_idx, "indexed alpha")
+    check(info["chunk_ids"] == [b"VP8L"] and info["vp8l_alpha"],
+          f"indexed alpha lossless output: {info['chunk_ids']}")
+    dec_idx = decode_image(p_idx)
+    check(dec_idx.mode == "RGBA" and np.array_equal(rgba_array(dec_idx), idx_src),
+          "indexed transparent PNG should keep all RGBA values with --exact")
+
+    # sharp_yuv / photo preset with alpha (lossy ARGB path).
+    rc, out, err = run(["-o", outdir, "-q", "80", "--sharp-yuv", "--suffix", "_sharp",
+                        data("photo_alpha_8.png")])
+    p_sharp = os.path.join(outdir, "photo_alpha_8_sharp.webp")
+    check(rc == 0 and "| sharp_yuv on |" in out and "| alpha yes |" in out,
+          f"sharp_yuv alpha log: rc={rc} out={out!r}")
+    info = parse_ok(p_sharp, "sharp_yuv alpha")
+    check(info["chunk_ids"] == [b"VP8X", b"ALPH", b"VP8 "],
+          f"sharp_yuv alpha chunks: {info['chunk_ids']}")
+    check(np.array_equal(rgba_array(decode_image(p_sharp))[..., 3], alpha_src[..., 3]),
+          "sharp_yuv lossy alpha should be lossless at alpha_quality=100")
+
+    # Alpha plus full metadata (ICCP + EXIF + XMP) through libwebpmux:
+    # verifies the extended container with ALPH/VP8L alpha and metadata.
+    alpha_meta = work("alpha_meta.png")
+    Image.fromarray(alpha_src.astype(np.uint8), "RGBA").save(
+        alpha_meta, icc_profile=src8_icc, exif=src8_exif)
+    make_testdata.inject_png_itxt(alpha_meta, "XML:com.adobe.xmp", XMP)
+    for label, extra, want_ids in [
+        ("_am_lossy", ["-q", "80"], [b"VP8X", b"ICCP", b"ALPH", b"VP8 ", b"EXIF", b"XMP "]),
+        ("_am_llx", ["--lossless", "--exact"],
+         [b"VP8X", b"ICCP", b"VP8L", b"EXIF", b"XMP "]),
+    ]:
+        rc, out, err = run(["-o", outdir, "--suffix", label] + extra + [alpha_meta])
+        p_am = os.path.join(outdir, "alpha_meta" + label + ".webp")
+        check(rc == 0 and "ICC yes | EXIF yes | XMP yes" in out and
+              "| alpha yes |" in out,
+              f"alpha+metadata {label}: rc={rc} out={out!r} err={err!r}")
+        info = parse_ok(p_am, "alpha+metadata " + label)
+        check(info["chunk_ids"] == want_ids and
+              info["vp8x"]["flags"] == 0x3C,
+              f"alpha+metadata {label} chunks/flags: {info['chunk_ids']} {info['vp8x']}")
+        check(info["iccp"] == src8_icc and info["exif"] == src8_exif[6:] and
+              info["xmp"] == XMP,
+              f"alpha+metadata {label}: ICC/EXIF/XMP should be preserved")
+        dec_am = decode_image(p_am)
+        check(dec_am.mode == "RGBA" and
+              np.array_equal(rgba_array(dec_am)[..., 3], alpha_src[..., 3]),
+              f"alpha+metadata {label}: alpha must be preserved")
+        if label == "_am_llx":
+            check(np.array_equal(rgba_array(dec_am), alpha_src),
+                  "alpha+metadata lossless --exact must be pixel-exact")
 
     # --- Grayscale / 16-bit / ICC compatibility -----------------------------
     gray8 = decode_image(data("gray_8.png"))

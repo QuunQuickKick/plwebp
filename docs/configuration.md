@@ -15,7 +15,7 @@
 | `method` | `4` | 0〜6。速度と圧縮率のバランス（大きいほど低速・高圧縮）。libwebp の `method` をそのまま指定 |
 | `preset` | `default` | libwebp プリセット: `default`、`picture`、`photo`、`drawing`、`icon`、`text`。`photo` は屋外写真向け、`picture` は屋内・ポートレート向け、`drawing` は線画向け、`icon` は小さいカラフルな画像向け、`text` は文字画像向け |
 | `sharp_yuv` | `false` | `true` でロッシー時の RGB→YUV 変換を高精度・低速にする（色エッジの滲み軽減）。`lossless=true` では無視 |
-| `exact` | `false` | `true` でロスレス時に完全透明画素（alpha=0）の下の RGB も保持する。既定は圧縮優先で破棄。`lossless=false` では無視 |
+| `exact` | `false` | `true` で完全透明画素（alpha=0）の下の RGB を保持する。ロスレスでは出力にもそのまま保持し、既定は圧縮優先で破棄。ロッシーでは libwebp による透明領域の色クリーンアップ（透明ブロックの平坦化）を省略する |
 | `alpha_quality` | `100` | 0〜100。アルファの品質（100 = 可逆）。100 未満でロッシー時のアルファが非可逆になる。`lossless=true` では無視（VP8L のアルファは常に可逆） |
 | `multithread` | `true` | libwebp のマルチスレッドエンコード（`thread_level` の ON/OFF のみ。スレッド数は指定できない）。libwebp 1.6.0 ではロスレス出力は単一スレッドと同一になる |
 

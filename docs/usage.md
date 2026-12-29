@@ -54,7 +54,7 @@ plwebp.exe [OPTIONS] INPUT [INPUT...]
 | `-m, --method N` | 速度と圧縮率のバランス 0〜6（大きいほど低速・高圧縮、既定 4） |
 | `--preset NAME` | libwebp プリセット: `default`（既定）、`picture`、`photo`、`drawing`、`icon`、`text` |
 | `--sharp-yuv` / `--no-sharp-yuv` | ロッシー時の RGB→YUV 変換を高精度・低速にするかを指定（既定 off。`--lossless` 時は無視） |
-| `--exact` / `--no-exact` | ロスレス時、完全透明画素（alpha=0）の下の RGB も保持するか（既定 off。`--lossless` 時のみ有効） |
+| `--exact` / `--no-exact` | 完全透明画素（alpha=0）の下の RGB を保持するか（既定 off）。ロスレスでは出力にも保持し、ロッシーでは透明領域の色クリーンアップを省略する（ロッシー自体は非可逆のまま） |
 | `--alpha-quality N` | アルファの品質 0〜100（既定 100 = 可逆）。100 未満でロッシー時のアルファが非可逆になる（`--lossless` 時は無視） |
 | `--single-thread` / `--multithread` | libwebp のマルチスレッドエンコードを無効化 / 有効化（既定 有効） |
 | `--no-exif` / `--no-icc` / `--no-xmp` | EXIF / ICC / XMP を埋め込まない |

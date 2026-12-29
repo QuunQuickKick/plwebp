@@ -33,8 +33,8 @@
      - ICC: `IsIccCompatible()` がサイズ 128B〜`kMaxIccBytes`（約 16MiB）、オフセット 16 の色空間が `'RGB '`、オフセット 36 が `'acsp'` を確認。GRAY / CMYK や不正なプロファイルは `note:` を出してスキップ。**WebP は常に RGB サンプル**なので RGB プロファイルのみ受け入れる。
      - EXIF: `img.exif` は `"Exif\0\0" + TIFF`。先頭 6 バイトを外し、残りが TIFF ヘッダ（`II*\0` / `MM\0*`、8 バイト以上）なら生の TIFF を EXIF チャンクへ格納する。壊れていれば `note:` を出してスキップ。WebP コンテナ仕様と ExifTool の解釈に合わせ、`Exif\0\0` は付けない。
      - XMP: 16 MiB 以下なら生パケットをそのまま `XMP ` チャンク（4 文字目は空白）へ格納。超過は `note:` を出してスキップ。
-   - **エンコーダ設定**: `WebPConfigPreset(&config, preset, quality)` の後に、`lossless`、`method`、`thread_level`（`multithread`）を設定。ロスレス時は `exact` を設定し `use_sharp_yuv = 0`、ロッシー時は `exact = 0`、`alpha_quality`、`use_sharp_yuv` を設定。最後に `WebPValidateConfig()` で検証する。`alpha_quality` はロスレスでは無視、`exact` はロッシーでは無視、`sharp_yuv` はロスレスでは無視。
-   - **ピクチャ**: `WebPPictureInit` → `width/height` 設定。`use_argb = (lossless || sharp_yuv)`。libwebp はロスレスと `sharp_yuv` のとき ARGB 経路でないと設定が効かず、通常ロッシーは YUV(A) へ直接取り込むことでメモリを節約する（`cwebp` と同じ判断）。入力は `WebPPictureImportBGRA`（アルファあり、ストライド `幅×4`）または `WebPPictureImportBGR`（`幅×3`）。`use_argb=0` でも `ImportBGRA` はアルファプレーンを保持する。
+   - **エンコーダ設定**: `WebPConfigPreset(&config, preset, quality)` の後に、`lossless`、`method`、`thread_level`（`multithread`）、`exact` を設定。ロスレス時は `use_sharp_yuv = 0`、ロッシー時は `alpha_quality`、`use_sharp_yuv` を設定。最後に `WebPValidateConfig()` で検証する。`exact` は libwebp の両モードで有効（ロスレスは透明画素の下の RGB を保持、ロッシーは透明領域の色クリーンアップを省略）。`alpha_quality` はロスレスでは無視、`sharp_yuv` はロスレスでは無視。
+   - **ピクチャ**: `WebPPictureInit` → `width/height` 設定。`use_argb = (lossless || sharp_yuv || config.preprocessing > 0)`。libwebp はロスレス、`sharp_yuv`、プリセット `photo` が有効にする前処理ダイザリング（`preprocessing`）のとき ARGB 経路でないと設定が効かない（`cwebp` と同じ判断）。通常ロッシーは YUV(A) へ直接取り込むことでメモリを節約する。入力は `WebPPictureImportBGRA`（アルファあり、ストライド `幅×4`）または `WebPPictureImportBGR`（`幅×3`）。`use_argb=0` でも `ImportBGRA` はアルファプレーンを保持する。
    - **出力**: `WebPMemoryWriter` を `WebPEncode` に渡す。失敗時は `pic.error_code` を自前の対応表（`WebPEncodingError` は公開文字列化関数がない）で英語文言にし、`error code N: ...` として返す。`WebPPictureFree` はエンコード直後に呼び、メモリを解放してからコンテナを組み立てる。
    - **コンテナ組み立て**:
      - メタデータが 1 つもない場合: libwebp の出力をそのまま採用する。アルファなしのロッシーは単一 `VP8 ` チャンク、アルファなしのロスレスは単一 `VP8L` チャンクの単純形式になる。ロスレス＋アルファも libwebp は単純形式の `VP8L`（VP8L 内の alpha_is_used ビット）を出力する。
@@ -91,7 +91,7 @@
 
 ## ビルドの仕組み
 
-- サブモジュール: `libwebp`（タグ `v1.6.0`、コミット `4fa2191` 固定）。`build.ps1` は不足時だけ `git submodule update --init --depth 1` で取得する（浅い取得に失敗したら通常取得にフォールバック）。
+- サブモジュール: `libwebp`（タグ `v1.6.0`、コミット `4fa2191` 固定）。`build.ps1` は不足時だけ `git submodule update --init --depth 1` で取得する（浅い取得に失敗したら通常取得にフォールバック）。チェックアウト中の HEAD が固定コミットと異なる場合は、バージョン・ライセンス表記の不整合を防ぐためビルドを失敗させる。
 - libwebp は CMake + Ninja + MSVC で Release ビルドし、`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`（`/MT`）を統一する。libwebp の `cmake_minimum_required` は 3.16 なので CMP0091 は NEW 扱いで、この指定が有効になる。
 - libwebp の CMake オプション:
   - `BUILD_SHARED_LIBS=OFF`
@@ -106,7 +106,7 @@
 
 ## テスト
 
-- `tests\run_tests.py` は E2E テスト（Pillow 13 の WebP デコード、numpy での画素比較、`tests\webp_check.py` の RIFF/WebP パーサでのコンテナ検証）。Pillow に WebP サポートがない環境では黙ってスキップせず失敗する。
+- `tests\run_tests.py` は E2E テスト（Pillow 13 の WebP デコード、numpy での画素比較、`tests\webp_check.py` の RIFF/WebP パーサでのコンテナ検証）。Pillow に WebP サポートがない環境では黙ってスキップせず失敗する。テストデータは `photo_alpha_8.png` または `indexed_alpha_8.png` が無い場合に `build.ps1` が再生成し、`run_tests.py` は必要なデータが欠けていれば生成コマンドを案内して失敗する。
 - `tests\webp_check.py` は RIFF/WEBP ヘッダとチャンクを解析し、以下を検証する:
   - RIFF サイズとファイルサイズの一致、チャンクの境界、奇数長チャンクの 0 パディング
   - `VP8X`（10 バイト、予約ビット 0、キャンバス寸法）とフラグ（ICC / Alpha / EXIF / XMP / Animation）が実チャンクと一致すること
@@ -123,7 +123,7 @@
   - `quality=100` がロスレスのまま（VP8）であること、`quality` / `method` のサイズ傾向、`preset` / `sharp_yuv` のログへの反映
   - ロスレス（VP8L）の 8bit 完全一致、`quality` が圧縮の手間として働くこと（0 と 100 で両方完全一致・サイズ傾向）、`--single-thread` と既定でバイト一致
   - 16bit 入力の `note:` と 8bit 縮小、ロスレスでも非ビット完全一致
-  - アルファ: `--lossless --exact` で RGBA 完全一致（透明画素の下の RGB を含む）、`exact=false` で可視 RGB とアルファが一致、ロッシーの `VP8X + ALPH + VP8 ` 構成と `alpha_quality=100` の可逆アルファ、`alpha_quality=30` の非可逆アルファ、不透明 RGBA のアルファ破棄と単純 VP8 形式
+  - アルファ: `--lossless --exact` で RGBA 完全一致（透明画素の下の RGB を含む）、`exact=false` で可視 RGB とアルファが一致、ロッシーの `VP8X + ALPH + VP8 ` 構成と `alpha_quality=100` の可逆アルファ、ロッシーの `--exact` が透明領域クリーンアップを省略して出力が変わること、`alpha_quality=30` の非可逆アルファ、不透明 RGBA のアルファ破棄と単純 VP8 形式、透過パレット PNG（インデックス形式）のアルファ保持、グレー＋アルファ、`--sharp-yuv` とアルファの併用、アルファ＋ICCP/EXIF/XMP の拡張コンテナ（ロッシー・ロスレス）
   - グレースケールの RGB 展開とロスレス完全一致、GRAY / CMYK ICC のスキップ、広色域 RGB ICC の保持
   - メタデータ: PNG の EXIF が eXIf の生 TIFF と一致、Orientation 6 の保持（画素は回転しない）、`--no-exif` で Orientation も消えること、`--no-icc/--no-exif/--no-xmp` で単純 VP8 になること、壊れた EXIF のスキップ、16 MiB 超 XMP のスキップ
   - 16383×1 の成功と 16384×1 の拒否（専用エラー文言、`JPEG limit` が出ないこと）

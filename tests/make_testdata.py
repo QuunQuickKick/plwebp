@@ -548,9 +548,11 @@ def main():
     rgba[..., 2] = (xx * 7 + yy * 2) % 256
     rgba[..., 3] = alpha
     hidden = alpha == 0
-    rgba[hidden, 0] = 17
-    rgba[hidden, 1] = 233
-    rgba[hidden, 2] = 99
+    # Vary the hidden RGB spatially so libwebp's transparent-area cleanup
+    # (flattening of fully transparent blocks in lossy mode) is observable.
+    rgba[hidden, 0] = (xx[hidden] * 11 + yy[hidden] * 5) % 256
+    rgba[hidden, 1] = (xx[hidden] * 7 + yy[hidden] * 13 + 40) % 256
+    rgba[hidden, 2] = (xx[hidden] * 3 + yy[hidden] * 17 + 90) % 256
     Image.fromarray(rgba, "RGBA").save(os.path.join(out_dir, "photo_alpha_8.png"))
 
     # Grayscale + alpha PNG (converted to BGRA by WIC, then encoded as RGBA).
@@ -558,6 +560,23 @@ def main():
     ga[..., 0] = (xx * 2 + yy * 3) % 256
     ga[..., 1] = alpha
     Image.fromarray(ga, "LA").save(os.path.join(out_dir, "photo_gray_alpha_8.png"))
+
+    # Indexed (palette) PNG with a transparent palette entry. WIC reports
+    # indexed formats as not supporting transparency even when the palette
+    # has transparent entries, so this exercises the BGRA inspection path.
+    pal_img = Image.new("P", (aw, ah))
+    palette = []
+    for i in range(256):
+        palette += [i, (i * 3) % 256, (255 - i) % 256]
+    pal_img.putpalette(palette)
+    pal_px = pal_img.load()
+    for y in range(ah):
+        for x in range(aw):
+            pal_px[x, y] = (x + y) % 8
+    for y in range(ah // 2):
+        for x in range(aw // 2):
+            pal_px[x, y] = 0
+    pal_img.save(os.path.join(out_dir, "indexed_alpha_8.png"), transparency=0)
 
     # Grayscale PNG with a syntactically valid GRAY ICC profile (not 'RGB '):
     # WebP stores RGB samples, so the GRAY profile must be skipped with a note.

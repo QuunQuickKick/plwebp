@@ -277,13 +277,15 @@ bool EncodeWebp(const DecodedImage& img, const EncodeOptions& opt,
   config.lossless = opt.lossless ? 1 : 0;
   config.method = opt.method;
   config.thread_level = opt.multithread ? 1 : 0;
+  // libwebp honors `exact` in both modes: lossless keeps RGB under alpha == 0,
+  // while lossy skips the transparent-area color cleanup (flattening of fully
+  // transparent blocks) that is otherwise done for better compression.
+  config.exact = opt.exact ? 1 : 0;
   if (opt.lossless) {
     // In lossless mode `quality` is the compression effort. The alpha plane
     // is stored inside VP8L, so alpha_quality and sharp_yuv do not apply.
-    config.exact = opt.exact ? 1 : 0;
     config.use_sharp_yuv = 0;
   } else {
-    config.exact = 0;
     config.alpha_quality = opt.alpha_quality;
     config.use_sharp_yuv = opt.sharp_yuv ? 1 : 0;
   }
@@ -292,9 +294,10 @@ bool EncodeWebp(const DecodedImage& img, const EncodeOptions& opt,
     return false;
   }
 
-  // Picture. libwebp only honors sharp_yuv when the input goes through ARGB
-  // and lossless encoding always wants ARGB samples. Plain lossy encoding
-  // imports straight into YUV(A) planes to save memory.
+  // Picture. libwebp only honors sharp_yuv, preprocessing dithering (enabled
+  // by the photo preset) and lossless encoding when the input goes through
+  // ARGB (cwebp makes the same choice). Plain lossy encoding imports straight
+  // into YUV(A) planes to save memory.
   WebPPicture pic;
   if (!WebPPictureInit(&pic)) {
     *err = "WebPPictureInit failed (libwebp version mismatch?)";
@@ -302,7 +305,8 @@ bool EncodeWebp(const DecodedImage& img, const EncodeOptions& opt,
   }
   pic.width = (int)img.width;
   pic.height = (int)img.height;
-  const bool use_argb = opt.lossless || opt.sharp_yuv;
+  const bool use_argb =
+      opt.lossless || opt.sharp_yuv || config.preprocessing > 0;
   pic.use_argb = use_argb ? 1 : 0;
   int ok = 0;
   if (img.has_alpha) {
@@ -382,7 +386,7 @@ bool EncodeWebp(const DecodedImage& img, const EncodeOptions& opt,
       }
       result->data.assign(writer.writer.mem,
                           writer.writer.mem + writer.writer.size);
-      err->clear();
+      if (err) err->clear();
     } else {
       return false;
     }

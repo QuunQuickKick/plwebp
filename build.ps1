@@ -141,7 +141,7 @@ $libwebpHead = (& git -C (Join-Path $root 'libwebp') rev-parse HEAD 2>$null)
 if ($LASTEXITCODE -eq 0 -and $libwebpHead) {
   $libwebpHead = $libwebpHead.Trim()
   if ($libwebpHead -ne $webpCommit) {
-    Write-Host "  note: libwebp checkout is $libwebpHead (expected $webpCommit for v$webpVersion)" -ForegroundColor Yellow
+    Fail "libwebp checkout is $libwebpHead but this build pins v$webpVersion ($webpCommit). Update the submodule, build.ps1 and the license/notice docs together."
   }
 }
 Write-Host "  libwebp : $webpVersion ($webpCommit)"
@@ -279,7 +279,8 @@ if (-not $SkipTests) {
   $venvPy = Join-Path $root '.venv\Scripts\python.exe'
   if (Test-Path $venvPy) {
     Write-Step '5/5 Running tests'
-    if (-not (Test-Path (Join-Path $root 'tests\data\photo_orient6_8.png'))) {
+    if (-not (Test-Path (Join-Path $root 'tests\data\photo_alpha_8.png')) -or
+        -not (Test-Path (Join-Path $root 'tests\data\indexed_alpha_8.png'))) {
       Write-Host '  generating tests/data ...'
       & $venvPy (Join-Path $root 'tests\make_testdata.py')
       if ($LASTEXITCODE -ne 0) { Fail 'tests\make_testdata.py failed' }

@@ -77,6 +77,27 @@ bool IsIndexedFormat(const WICPixelFormatGUID& g) {
          g == GUID_WICPixelFormat8bppIndexed;
 }
 
+// Fallback for when IWICPixelFormatInfo2 is not available for a native
+// format: treat known alpha-capable formats as potentially transparent
+// instead of silently dropping their alpha channel.
+bool IsAlphaFormat(const WICPixelFormatGUID& g) {
+  return g == GUID_WICPixelFormat8bppAlpha ||
+         g == GUID_WICPixelFormat16bppBGRA5551 ||
+         g == GUID_WICPixelFormat32bppBGRA ||
+         g == GUID_WICPixelFormat32bppPBGRA ||
+         g == GUID_WICPixelFormat64bppRGBA ||
+         g == GUID_WICPixelFormat64bppBGRA ||
+         g == GUID_WICPixelFormat64bppPRGBA ||
+         g == GUID_WICPixelFormat64bppPBGRA ||
+         g == GUID_WICPixelFormat64bppRGBAFixedPoint ||
+         g == GUID_WICPixelFormat64bppRGBAHalf ||
+         g == GUID_WICPixelFormat128bppRGBAFloat ||
+         g == GUID_WICPixelFormat128bppPRGBAFloat ||
+         g == GUID_WICPixelFormat128bppRGBAFixedPoint ||
+         g == GUID_WICPixelFormat40bppCMYKAlpha ||
+         g == GUID_WICPixelFormat80bppCMYKAlpha;
+}
+
 bool IsDeepFormat(const WICPixelFormatGUID& g) {
   return g == GUID_WICPixelFormat16bppGray ||
          g == GUID_WICPixelFormat16bppGrayFixedPoint ||
@@ -117,6 +138,7 @@ NativeFormatInfo QueryNativeFormat(IWICImagingFactory* factory,
   info.gray = IsGrayFormat(g);
   info.deep = IsDeepFormat(g);
   info.indexed = IsIndexedFormat(g);
+  info.supports_transparency = IsAlphaFormat(g);
   ComPtr<IWICComponentInfo> component;
   if (SUCCEEDED(factory->CreateComponentInfo(g, &component)) && component) {
     ComPtr<IWICPixelFormatInfo2> pf;
@@ -129,6 +151,8 @@ NativeFormatInfo QueryNativeFormat(IWICImagingFactory* factory,
       }
       BOOL transparent = FALSE;
       if (SUCCEEDED(pf->SupportsTransparency(&transparent))) {
+        // A successful query is authoritative (it also reports FALSE for
+        // opaque formats that are not in the fallback list).
         info.supports_transparency = (transparent != FALSE);
       }
     }
