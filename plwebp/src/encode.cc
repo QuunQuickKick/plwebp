@@ -2,6 +2,8 @@
 // Copyright (c) 2026 QQK
 #include "encode.h"
 
+#include "pl/exif.h"
+
 #include <webp/encode.h>
 #include <webp/mux.h>
 
@@ -100,13 +102,6 @@ std::string VersionString(int packed) {
   snprintf(buf, sizeof(buf), "%d.%d.%d", (packed >> 16) & 0xff,
            (packed >> 8) & 0xff, packed & 0xff);
   return buf;
-}
-
-bool HasTiffHeader(const uint8_t* p, size_t n) {
-  if (n < 8) return false;
-  const bool little = p[0] == 'I' && p[1] == 'I' && p[2] == 42 && p[3] == 0;
-  const bool big = p[0] == 'M' && p[1] == 'M' && p[2] == 0 && p[3] == 42;
-  return little || big;
 }
 
 // True for mux errors that can be caused by the optional metadata chunks
@@ -244,16 +239,10 @@ bool EncodeWebp(const DecodedImage& img, const EncodeOptions& opt,
     }
   }
   if (opt.keep_exif && !img.exif.empty()) {
-    const uint8_t* p = img.exif.data();
-    size_t n = img.exif.size();
     // img.exif is a JPEG APP1 payload ("Exif\0\0" + TIFF). The WebP EXIF
     // chunk holds the raw TIFF structure without the APP1 prefix.
-    if (n >= 6 && memcmp(p, "Exif\0\0", 6) == 0) {
-      p += 6;
-      n -= 6;
-    }
-    if (HasTiffHeader(p, n)) {
-      exif_tiff.assign(p, p + n);
+    if (pl::IsValidExifPayload(img.exif)) {
+      exif_tiff.assign(img.exif.begin() + 6, img.exif.end());
       use_exif = true;
     } else if (warnings) {
       warnings->push_back("EXIF metadata is malformed; EXIF was skipped");

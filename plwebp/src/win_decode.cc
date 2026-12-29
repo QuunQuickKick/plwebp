@@ -10,6 +10,7 @@
 #include <new>
 
 #include "pl/exif.h"
+#include "pl/wic.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -61,15 +62,6 @@ const wchar_t* ContainerName(Container c) {
   }
 }
 
-bool IsGrayFormat(const WICPixelFormatGUID& g) {
-  return g == GUID_WICPixelFormat8bppGray ||
-         g == GUID_WICPixelFormat16bppGray ||
-         g == GUID_WICPixelFormat16bppGrayFixedPoint ||
-         g == GUID_WICPixelFormat16bppGrayHalf ||
-         g == GUID_WICPixelFormat32bppGrayFloat ||
-         g == GUID_WICPixelFormat32bppGrayFixedPoint;
-}
-
 bool IsIndexedFormat(const WICPixelFormatGUID& g) {
   return g == GUID_WICPixelFormat1bppIndexed ||
          g == GUID_WICPixelFormat2bppIndexed ||
@@ -98,29 +90,6 @@ bool IsAlphaFormat(const WICPixelFormatGUID& g) {
          g == GUID_WICPixelFormat80bppCMYKAlpha;
 }
 
-bool IsDeepFormat(const WICPixelFormatGUID& g) {
-  return g == GUID_WICPixelFormat16bppGray ||
-         g == GUID_WICPixelFormat16bppGrayFixedPoint ||
-         g == GUID_WICPixelFormat16bppGrayHalf ||
-         g == GUID_WICPixelFormat32bppGrayFloat ||
-         g == GUID_WICPixelFormat32bppGrayFixedPoint ||
-         g == GUID_WICPixelFormat48bppRGB ||
-         g == GUID_WICPixelFormat48bppRGBFixedPoint ||
-         g == GUID_WICPixelFormat48bppRGBHalf ||
-         g == GUID_WICPixelFormat64bppRGB ||
-         g == GUID_WICPixelFormat64bppRGBA ||
-         g == GUID_WICPixelFormat64bppPRGBA ||
-         g == GUID_WICPixelFormat64bppRGBAFixedPoint ||
-         g == GUID_WICPixelFormat64bppRGBAHalf ||
-         g == GUID_WICPixelFormat64bppRGBFixedPoint ||
-         g == GUID_WICPixelFormat64bppRGBHalf ||
-         g == GUID_WICPixelFormat128bppRGBAFloat ||
-         g == GUID_WICPixelFormat128bppRGBFloat ||
-         g == GUID_WICPixelFormat128bppPRGBAFloat ||
-         g == GUID_WICPixelFormat128bppRGBAFixedPoint ||
-         g == GUID_WICPixelFormat128bppRGBFixedPoint;
-}
-
 struct NativeFormatInfo {
   bool deep = false;
   bool gray = false;
@@ -135,8 +104,8 @@ struct NativeFormatInfo {
 NativeFormatInfo QueryNativeFormat(IWICImagingFactory* factory,
                                    const WICPixelFormatGUID& g) {
   NativeFormatInfo info;
-  info.gray = IsGrayFormat(g);
-  info.deep = IsDeepFormat(g);
+  info.gray = pl::IsWicGrayPixelFormat(g);
+  info.deep = pl::IsWicDeepPixelFormat(g);
   info.indexed = IsIndexedFormat(g);
   info.supports_transparency = IsAlphaFormat(g);
   ComPtr<IWICComponentInfo> component;
@@ -289,7 +258,10 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
     *err = FormatHr(L"WIC GetPixelFormat", hr);
     return false;
   }
-  const NativeFormatInfo finfo = QueryNativeFormat(factory, native);
+  NativeFormatInfo finfo = QueryNativeFormat(factory, native);
+  if (pl::ProbeWicGrayscaleHint(path) == pl::WicGrayscaleHint::kGray) {
+    finfo.gray = true;
+  }
   // Indexed formats may carry transparency through the palette even though
   // SupportsTransparency() reports FALSE, so decode them to BGRA and inspect
   // the alpha values.
