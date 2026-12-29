@@ -7,8 +7,9 @@ present in the corresponding source directories / submodules.
 
 The plwebp-specific code in this repository is licensed under the BSD-3-Clause
 license, Copyright (c) 2026 QQK; see `LICENSE`. Generic helpers come from the
-separate **pltools common core** project, also BSD-3-Clause, Copyright (c) 2026
-QQK, vendored at a fixed commit under `common/pltools-common/` (see
+separate **pltools common core** project
+(https://github.com/QuunQuickKick/plcommon), also BSD-3-Clause, Copyright (c)
+2026 QQK, vendored at a fixed commit under `common/pltools-common/` (see
 `common/pltools-common.pin.json`). Its license text is bundled as
 `licenses/LICENSE.pltools-common`. The components below remain under their own
 licenses; all of them are permissive and compatible with BSD-3-Clause.
