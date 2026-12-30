@@ -367,6 +367,11 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
     }
   } else if (container == Container::kPng) {
     ExtractMetadataFromPngFile(path, &out->exif, &out->xmp, warnings);
+    std::vector<uint8_t> iptc;
+    if (ExtractIptcFromPngFile(path, &iptc, warnings) && warnings) {
+      warnings->push_back(
+          "IPTC metadata is not supported in WebP output; IPTC was skipped");
+    }
   } else if (container == Container::kTiff) {
     ComPtr<IWICMetadataQueryReader> reader;
     bool reader_ok = false;
