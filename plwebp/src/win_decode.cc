@@ -10,6 +10,7 @@
 #include <new>
 
 #include "pl/exif.h"
+#include "pl/iptc.h"
 #include "pl/wic.h"
 
 using Microsoft::WRL::ComPtr;
@@ -359,6 +360,11 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
   // (raw XMP packet bytes). BMP and GIF carry no EXIF/XMP metadata.
   if (container == Container::kJpeg) {
     ExtractMetadataFromJpegFile(path, &out->exif, &out->xmp, warnings);
+    std::vector<uint8_t> iptc;
+    if (ExtractIptcFromJpegFile(path, &iptc, warnings) && warnings) {
+      warnings->push_back(
+          "IPTC metadata is not supported in WebP output; IPTC was skipped");
+    }
   } else if (container == Container::kPng) {
     ExtractMetadataFromPngFile(path, &out->exif, &out->xmp, warnings);
   } else if (container == Container::kTiff) {
@@ -389,6 +395,11 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
     }
     if (st == XmpStatus::kTooLarge && warnings) {
       warnings->push_back("XMP data is too large; XMP was skipped");
+    }
+    std::vector<uint8_t> iptc;
+    if (ExtractIptcFromTiffFile(path, &iptc, warnings) && warnings) {
+      warnings->push_back(
+          "IPTC metadata is not supported in WebP output; IPTC was skipped");
     }
   }
   return true;
