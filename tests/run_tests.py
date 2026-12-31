@@ -978,8 +978,13 @@ def main():
                                         "small_srgb_webp.webp"],
           f"quiet multi: rc={rc} out={out!r} files={os.listdir(multi)}")
     # Multiple inputs processed in parallel.
+    par_seq = work("multi_par_seq")
     par = work("multi_parallel")
+    os.makedirs(par_seq)
     os.makedirs(par)
+    rc, _, err = run(["--quiet", "--jobs", "1", "-o", par_seq,
+                      data("photo_srgb_8.png"), small_png])
+    check(rc == 0, f"parallel baseline exit {rc} {err}")
     rc, out, err = run(["--quiet", "--jobs", "4", "-o", par,
                         data("photo_srgb_8.png"), small_png])
     check(rc == 0 and out == "" and
@@ -988,7 +993,7 @@ def main():
           f"parallel multi: rc={rc} out={out!r} files={os.listdir(par)}")
     for name in ("photo_srgb_8_webp.webp", "small_srgb_webp.webp"):
         check(read_bytes(os.path.join(par, name)) ==
-              read_bytes(os.path.join(multi, name)),
+              read_bytes(os.path.join(par_seq, name)),
               f"parallel output differs from sequential: {name}")
 
     # Parallel jobs must still allocate unique names for colliding outputs.

@@ -93,8 +93,10 @@ struct Config {
   bool quiet = false;
   bool verbose = false;
   // Number of input files processed concurrently. 0 = automatic, 1 = sequential.
-  int jobs = 1;
+  int jobs = 0;
 };
+
+constexpr size_t kMaxAutoJobs = 4;
 
 size_t ResolveJobCount(int configured, size_t input_count,
                        int internal_threads) {
@@ -108,6 +110,7 @@ size_t ResolveJobCount(int configured, size_t input_count,
     const size_t per_job =
         (size_t)std::max(1, internal_threads);
     jobs = std::max<size_t>(1, cores / per_job);
+    jobs = std::min(jobs, kMaxAutoJobs);
   }
   if (jobs > 256) jobs = 256;
   return std::min(jobs, input_count);
@@ -168,7 +171,7 @@ void PrintHelp(Output* out) {
       L"      --delete-temp      Delete intermediate inputs (temp_suffixes) after success (default)\r\n"
       L"      --keep-temp        Keep the PhotoLab intermediate input files\r\n"
       L"      --temp-suffix STR  Also treat files ending in STR as intermediate (repeatable)\r\n"
-      L"      --jobs N           Input files processed concurrently (0 = auto, default 1)\r\n"
+      L"      --jobs N           Input files processed concurrently (0 = auto, default 0)\r\n"
       L"\r\n"
       L"Other options:\r\n"
       L"      --config PATH      Use a specific ini file instead of plwebp.ini\r\n"
