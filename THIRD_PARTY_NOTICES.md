@@ -68,7 +68,7 @@ Notes:
 `tests/requirements.txt` is used only to run the Python end-to-end tests and
 is not part of the binary distribution:
 
-- Pillow (HPND License)
+- Pillow (MIT-CMU License)
 - numpy (BSD-3-Clause)
 - tifffile (BSD-3-Clause)
 - imagecodecs (BSD-3-Clause)
