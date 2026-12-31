@@ -48,12 +48,12 @@ plwebp.exe [OPTIONS] INPUT [INPUT...]
 
 | オプション | 説明 |
 |---|---|
-| `-q, --quality N` | 0〜100（既定 90、JPEG 品質90相当を目安）。ロッシーでは画質（100 でも非可逆。画素ロスレスは `--lossless`）。`--lossless` 時は圧縮の手間（0 = 速い・大きい、100 = 遅い・高圧縮） |
+| `-q, --quality N` | 0〜100（既定 86、画質とサイズのバランス重視）。ロッシーでは画質（100 でも非可逆。画素ロスレスは `--lossless`）。`--lossless` 時は圧縮の手間（0 = 速い・大きい、100 = 遅い・高圧縮） |
 | `--lossless` | ロスレス WebP（VP8L）でエンコード。INI の `lossless=false` を上書き |
 | `--lossy` | ロッシー WebP（VP8、4:2:0）でエンコード。INI の `lossless=true` を上書き |
-| `-m, --method N` | 速度と圧縮率のバランス 0〜6（大きいほど低速・高圧縮、既定 4） |
+| `-m, --method N` | 速度と圧縮率のバランス 0〜6（大きいほど低速・高圧縮、既定 6 = 圧縮率優先） |
 | `--preset NAME` | libwebp プリセット: `default`（既定）、`picture`、`photo`、`drawing`、`icon`、`text` |
-| `--sharp-yuv` / `--no-sharp-yuv` | ロッシー時の RGB→YUV 変換を高精度・低速にするかを指定（既定 off。`--lossless` 時は無視） |
+| `--sharp-yuv` / `--no-sharp-yuv` | ロッシー時の RGB→YUV 変換を高精度・低速にするかを指定（既定 on。`--lossless` 時は無視） |
 | `--exact` / `--no-exact` | 完全透明画素（alpha=0）の下の RGB を保持するか（既定 off）。ロスレスでは出力にも保持し、ロッシーでは透明領域の色クリーンアップを省略する（ロッシー自体は非可逆のまま） |
 | `--alpha-quality N` | アルファの品質 0〜100（既定 100 = 可逆）。100 未満でロッシー時のアルファが非可逆になる（`--lossless` 時は無視） |
 | `--single-thread` / `--multithread` | libwebp のマルチスレッドエンコードを無効化 / 有効化（既定 有効） |
@@ -83,11 +83,11 @@ plwebp.exe [OPTIONS] INPUT [INPUT...]
 ### 実行例
 
 ```powershell
-# 既定設定（lossy VP8、quality 90、method 4、preset default、sharp YUV）
+# 既定設定（lossy VP8、quality 86、method 6、preset default、sharp YUV）
 plwebp.exe photo.tif
 
-# 高画質・低速（quality 90、method 6、sharp YUV）
-plwebp.exe -q 90 -m 6 --sharp-yuv photo.tif
+# 高画質・低速（quality 95、method 6、sharp YUV）
+plwebp.exe -q 95 -m 6 --sharp-yuv photo.tif
 
 # 8bit 入力を画素ロスレスで（VP8L）
 plwebp.exe --lossless photo.png

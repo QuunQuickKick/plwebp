@@ -135,7 +135,7 @@ void PrintHelp(Output* out) {
       L"with delete_temp / --keep-temp).\r\n"
       L"\r\n"
       L"Encoding options (override plwebp.ini next to the exe):\r\n"
-      L"  -q, --quality N        Quality 0..100, higher = better (default 90).\r\n"
+      L"  -q, --quality N        Quality 0..100, higher = better (default 86).\r\n"
       L"                         Lossy is still lossy at 100; use --lossless for\r\n"
       L"                         pixel-lossless output. With --lossless, quality\r\n"
       L"                         is the compression effort (0 = fast, 100 = best).\r\n"
@@ -144,7 +144,7 @@ void PrintHelp(Output* out) {
       L"      --lossy            Lossy (VP8, 4:2:0) even if the ini sets\r\n"
       L"                         lossless=true\r\n"
       L"  -m, --method N         Speed/compression method 0..6, higher = slower\r\n"
-      L"                         and smaller (default 4)\r\n"
+      L"                         and smaller (default 6)\r\n"
       L"      --preset NAME      Encoder preset: default (default), picture, photo,\r\n"
       L"                         drawing, icon or text\r\n"
       L"      --sharp-yuv        Lossy only: sharper (and slower) RGB->YUV conversion\r\n"
@@ -555,10 +555,10 @@ struct CliOverrides {
   // effort) modes, so -q/--quality never changes the lossless flag.
   // --lossless / --lossy explicitly choose the mode.
   bool has_quality = false;
-  int quality = 90;
+  int quality = 86;
   int lossless = -1;  // -1 = keep ini/default, 0 = lossy, 1 = lossless
   bool has_method = false;
-  int method = 4;
+  int method = 6;
   bool has_preset = false;
   pl::WebpPreset preset = pl::WebpPreset::kDefault;
   bool has_sharp_yuv = false;

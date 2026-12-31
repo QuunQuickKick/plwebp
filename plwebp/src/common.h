@@ -48,8 +48,8 @@ struct EncodeOptions {
   // Lossless (VP8L) instead of lossy (VP8). In lossless mode libwebp uses
   // `quality` as compression effort (0 = fastest, 100 = slowest/smallest).
   bool lossless = false;
-  int quality = 90;          // 0..100
-  int method = 4;            // 0..6, higher = slower/smaller
+  int quality = 86;          // 0..100
+  int method = 6;            // 0..6, higher = slower/smaller
   WebpPreset preset = WebpPreset::kDefault;
   bool sharp_yuv = true;     // lossy only: sharper RGB->YUV conversion
   bool exact = false;        // lossless only: keep RGB under alpha == 0
