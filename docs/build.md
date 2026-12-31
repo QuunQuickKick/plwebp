@@ -103,6 +103,10 @@ libwebp のライセンスファイルは**改変せずそのまま**同梱し�
   - `docs\build.md` の `現在のバージョン: **X**`
 - 手動で複数箇所を書き換えず、通常は `tools\release.ps1` を使ってください。バージョン更新・タグ作成・push・リリースは明示的な指示があったときだけ行います。
 
+## バージョン履歴
+
+- `0.1.0` — 初期リリース。PhotoLab 9 中間ファイルの自動処理、TIFF / PNG / JPEG / BMP / GIF 入力、ロッシー WebP（既定 `quality=86`、`method=6`、`sharp_yuv=true`）、ロスレス VP8L、アルファチャンネル対応、ICC / EXIF / XMP 保持、進捗表示、複数入力の並列処理（`jobs` / `--jobs`）、libwebp v1.6.0 以降の main 修正（固定コミット `f15e2860`）を含む
+
 ## リリース手順（`tools\release.ps1`）
 
 ```powershell
