@@ -79,7 +79,7 @@
 
 | コンポーネント | バージョン（固定） | ライセンス | `plwebp.exe` |
 |---|---|---|---|
-| libwebp（`webp`、`sharpyuv`） | v1.6.0（`4fa21912338357f89e4fd51cf2368325b59e9bd9`） | BSD-3-Clause ＋ WebM Project Additional IP Rights Grant (Patents) | ✓（`libwebp.lib`、`libsharpyuv.lib`） |
+| libwebp（`webp`、`sharpyuv`） | v1.6.0 + main 修正（`f15e2860397ed71c3c7970ffe658cd491f0f5a97`、2026-12-30） | BSD-3-Clause ＋ WebM Project Additional IP Rights Grant (Patents) | ✓（`libwebp.lib`、`libsharpyuv.lib`） |
 | libwebpmux | 同上 | 同上 | ✓（`libwebpmux.lib`） |
 | Windows システム DLL（WIC、ole32、propsys、shell32、user32、gdi32） | OS 提供 | — | リンクのみ（再配布しない） |
 | MSVC C/C++ ランタイム | VS 2022 | Microsoft Visual Studio ライセンス | 静的リンク（`/MT`） |
@@ -93,7 +93,7 @@
 
 ## ビルドの仕組み
 
-- サブモジュール: `libwebp`（タグ `v1.6.0`、コミット `4fa2191` 固定）。`build.ps1` は不足時だけ `git submodule update --init --depth 1` で取得する（浅い取得に失敗したら通常取得にフォールバック）。チェックアウト中の HEAD が固定コミットと異なる場合は、バージョン・ライセンス表記の不整合を防ぐためビルドを失敗させる。
+- サブモジュール: `libwebp`（v1.6.0 以降の main 修正を含むコミット `f15e2860` 固定）。`build.ps1` は不足時だけ `git submodule update --init --depth 1` で取得する（浅い取得に失敗したら通常取得にフォールバック）。チェックアウト中の HEAD が固定コミットと異なる場合は、バージョン・ライセンス表記の不整合を防ぐためビルドを失敗させる。
 - libwebp は CMake + Ninja + MSVC で Release ビルドし、`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`（`/MT`）を統一する。libwebp の `cmake_minimum_required` は 3.16 なので CMP0091 は NEW 扱いで、この指定が有効になる。
 - libwebp の CMake オプション:
   - `BUILD_SHARED_LIBS=OFF`
@@ -103,7 +103,7 @@
 - `plwebp` は `WEBP_INSTALL_DIR` を受け取り、`src\` と上記ヘッダを include、3 つの静的ライブラリと Windows システムライブラリをリンクする。
 - `plwebp\trim_paths.cmake` を `CMAKE_PROJECT_INCLUDE` で libwebp と plwebp の configure に注入し、MSVC の `/d1trimfile:<リポジトリルート>` でビルド環境の絶対パスをバイナリから除去する（`PLWEBP_TRIM_ROOT` は build.ps1 が渡し、リポジトリにはハードコードしない）。build.ps1 はパッケージ後にバイナリへパスが残っていないか検査する。
 - アセンブリは MSVC の組み込み SIMD のみで、NASM や Perl は不要（plavif よりビルド依存が少ない）。
-- `build.ps1` は `dist\` に `plwebp.exe`、`plwebp.ini`、`README.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`docs\`、`licenses\` を配置する。`licenses\` には `LICENSE.plwebp`、`LICENSE.libwebp`（libwebp の `COPYING` と同一）、`PATENTS.libwebp`（libwebp の `PATENTS` と同一）を入れ、ハッシュ一致と BSD 文言の存在を確認する。ライセンスファイルが欠けていればビルドは失敗する。
+- `build.ps1` は `dist\` に `plwebp.exe`、`plwebp.ini`、`README.md`、`LICENSE`、`THIRD_PARTY_NOTICES.md`、`docs\`、`licenses\` を配置する。`licenses\` には `LICENSE.plwebp`、`LICENSE.pltools-common`、`LICENSE.libwebp`（libwebp の `COPYING` と同一）、`PATENTS.libwebp`（libwebp の `PATENTS` と同一）を入れ、ハッシュ一致と BSD 文言の存在を確認する。ライセンスファイルが欠けていればビルドは失敗する。
 - パッケージ後に `plwebp.exe --version` が `plwebp <VERSION>` と `libwebp 1.6.0` を報告することを検証する。バージョンは `VERSION`、`README.md` の `**バージョン: X**`、`docs/build.md` の `現在のバージョン: **X**` の 3 箇所で一致させる（`tools\check-version.ps1`）。
 
 ## テスト

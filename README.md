@@ -85,12 +85,13 @@ python -m venv .venv
 ```
 
 - 必要なもの: Windows 10/11 x64、Visual Studio 2022 Build Tools（C++ x64、CMake、Ninja）、Git、PowerShell 5.1+、テスト用に Python 3
-- `libwebp` はサブモジュールとして `v1.6.0`（`4fa2191`）に固定し、リポジトリにソースは含めません
+- `libwebp` はサブモジュールとして commit 固定で参照します（現在は v1.6.0 以降の main 修正を含む `f15e2860`、2026-12-30。上流バージョン表記は 1.6.0）。リポジトリにソースは含めません
 - クリーンビルドは `-Clean`、テスト省略は `-SkipTests`。バージョンは `VERSION` ファイルで管理し、更新は `tools\release.ps1` で行います（[docs/build.md](docs/build.md) 参照）
 
 ## ライセンスと帰属表示
 
 - 本プロジェクトのコード（pljxl / pljpegli / plavif と共通のコードを含む）は **BSD-3-Clause**（Copyright (c) 2026 QQK）です。[LICENSE](LICENSE) を参照してください。
-- 同梱する **libwebp v1.6.0**（`webp`、`sharpyuv`、`libwebpmux`）は **BSD-3-Clause**（Copyright (c) 2010, Google Inc.）および **WebM Project Additional IP Rights Grant (Patents)** の下で含まれます。libwebp プロジェクトとその貢献者に深く感謝します。
+- 共通コア（`common\pltools-common\`、[plcommon](https://github.com/QuunQuickKick/plcommon) の固定コミット取り込み）は BSD-3-Clause（Copyright (c) 2026 QQK）です。ライセンス全文は `dist\licenses\LICENSE.pltools-common` に同梱しています。
+- 同梱する **libwebp v1.6.0**（`webp`、`sharpyuv`、`libwebpmux`。固定コミット `f15e2860` で v1.6.0 以降の修正を含む）は **BSD-3-Clause**（Copyright (c) 2010, Google Inc.）および **WebM Project Additional IP Rights Grant (Patents)** の下で含まれます。libwebp プロジェクトとその貢献者に深く感謝します。
 - ライセンス全文は配布 zip の `licenses\LICENSE.libwebp`（libwebp の `COPYING`）と `licenses\PATENTS.libwebp`（libwebp の `PATENTS`）に改変せず同梱しています。帰属表示の詳細は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。
 - テスト専用の依存（Pillow / numpy / tifffile / imagecodecs）は配布物に含まれません。

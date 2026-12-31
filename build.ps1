@@ -14,7 +14,8 @@
     * Python 3 with the packages in tests\requirements.txt for the optional
       end-to-end tests (created in .\.venv).
 
-  libwebp is a submodule pinned to v1.6.0. It is built as static libraries
+  libwebp is a submodule pinned to v1.6.0 plus post-release fixes (f15e2860).
+It is built as static libraries
   (webp, webpmux, sharpyuv) with the /MT runtime and installed into
   build\webp-install, where the plwebp build picks up its headers and .lib
   files.
@@ -40,7 +41,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $buildDir = Join-Path $root 'build'
 $distDir = Join-Path $root 'dist'
 $webpVersion = '1.6.0'
-$webpCommit = '4fa21912338357f89e4fd51cf2368325b59e9bd9'
+$webpCommit = 'f15e2860397ed71c3c7970ffe658cd491f0f5a97'
 
 # Version: single source of truth is the repository-root VERSION file.
 $versionFile = Join-Path $root 'VERSION'

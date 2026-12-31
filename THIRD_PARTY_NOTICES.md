@@ -24,13 +24,14 @@ of their respective owners.
 
 | Component | Revision | License | Copyright / project |
 |---|---|---|---|
-| **libwebp** (`webp`, `sharpyuv`) | `4fa21912338357f89e4fd51cf2368325b59e9bd9` (v1.6.0) | BSD-3-Clause **and** the WebM Project Additional IP Rights Grant (Patents) | Copyright (c) 2010, Google Inc. All rights reserved. https://chromium.googlesource.com/webm/libwebp |
-| **libwebpmux** | same libwebp v1.6.0 source tree | BSD-3-Clause **and** the WebM Project Additional IP Rights Grant (Patents) | Copyright (c) 2010, Google Inc. and contributors |
+| **libwebp** (`webp`, `sharpyuv`) | `f15e2860397ed71c3c7970ffe658cd491f0f5a97` (v1.6.0 + post-release fixes, 2026-12-30; upstream version string 1.6.0) | BSD-3-Clause **and** the WebM Project Additional IP Rights Grant (Patents) | Copyright (c) 2010, Google Inc. All rights reserved. https://chromium.googlesource.com/webm/libwebp |
+| **libwebpmux** | same libwebp v1.6.0 source tree (`f15e2860`) | BSD-3-Clause **and** the WebM Project Additional IP Rights Grant (Patents) | Copyright (c) 2010, Google Inc. and contributors |
 
 Notes:
 
-- **libwebp** is included as a pinned git submodule (`libwebp`, tag `v1.6.0`)
-  and is built unmodified as static libraries (`libwebp.lib`,
+- **libwebp** is included as a pinned git submodule (`libwebp`, commit
+  `f15e2860397ed71c3c7970ffe658cd491f0f5a97`; v1.6.0 plus post-release fixes
+  from main) and is built unmodified as static libraries (`libwebp.lib`,
   `libwebpmux.lib`, `libsharpyuv.lib`) with the MSVC `/MT` runtime.
   `sharpyuv` (RGB-to-YUV conversion) and `libwebpmux` (RIFF/WebP container and
   metadata chunks) are part of the same libwebp source tree and use the same

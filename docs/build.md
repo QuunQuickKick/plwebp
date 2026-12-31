@@ -25,7 +25,7 @@ python -m venv .venv
 `.\build.ps1` は次の順で処理します。
 
 1. `tools\check-version.ps1` で `VERSION` / `README.md` / `docs\build.md` のバージョン一致を確認
-2. `libwebp` サブモジュール（`v1.6.0`、コミット `4fa2191` 固定）が無ければ `git submodule update --init` で取得
+2. `libwebp` サブモジュール（`v1.6.0` 以降の main 修正を含むコミット `f15e2860` 固定）が無ければ `git submodule update --init` で取得
 3. libwebp（`webp`、`sharpyuv`、`libwebpmux`）を静的・`/MT` でビルドし、`build\webp-install` にインストール
 4. `plwebp.exe` をビルド
 5. `dist\` に exe・ini・ドキュメント・ライセンスをパッケージ
@@ -76,14 +76,15 @@ dist\
   THIRD_PARTY_NOTICES.md
   docs\{usage,configuration,technical,build}.md
   licenses\
-    LICENSE.plwebp      # 本プロジェクトの LICENSE のコピー
-    LICENSE.libwebp     # libwebp/COPYING をそのまま
-    PATENTS.libwebp     # libwebp/PATENTS をそのまま
+    LICENSE.plwebp          # 本プロジェクトの LICENSE のコピー
+    LICENSE.pltools-common  # 共通コア（plcommon）の LICENSE
+    LICENSE.libwebp         # libwebp/COPYING をそのまま
+    PATENTS.libwebp         # libwebp/PATENTS をそのまま
 ```
 
 ライセンス同梱は必須です。`build.ps1` は次を検証し、満たさなければビルドを失敗させます。
 
-- `licenses\LICENSE.plwebp` / `LICENSE.libwebp` / `PATENTS.libwebp` が存在し空でないこと
+- `licenses\LICENSE.plwebp` / `LICENSE.pltools-common` / `LICENSE.libwebp` / `PATENTS.libwebp` が存在し空でないこと
 - `LICENSE.libwebp` が `libwebp\COPYING`、`PATENTS.libwebp` が `libwebp\PATENTS` とバイト単位で一致すること
 - `LICENSE.libwebp` に BSD の再配布文言が含まれること
 
@@ -139,9 +140,9 @@ GitHub Release のノートを整えたい場合は公開後に `gh release edit
 
 ## ライセンス遵守チェックリスト（リリース前）
 
-- `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses\LICENSE.plwebp`、`licenses\LICENSE.libwebp`、`licenses\PATENTS.libwebp` が配布 zip に含まれている
+- `LICENSE`、`THIRD_PARTY_NOTICES.md`、`licenses\LICENSE.plwebp`、`licenses\LICENSE.pltools-common`、`licenses\LICENSE.libwebp`、`licenses\PATENTS.libwebp` が配布 zip に含まれている
 - `LICENSE.libwebp` / `PATENTS.libwebp` が libwebp サブモジュールの `COPYING` / `PATENTS` と完全一致している
-- `THIRD_PARTY_NOTICES.md` の libwebp のバージョン・コミット表記がサブモジュールの固定値（v1.6.0 / `4fa2191`）と一致している
+- `THIRD_PARTY_NOTICES.md` の libwebp のバージョン・コミット表記がサブモジュールの固定値（v1.6.0 / `f15e2860`）と一致している
 - 新しい依存ライブラリを追加した場合は、ライセンス確認・全文同梱・`THIRD_PARTY_NOTICES.md` 更新・ビルド時の同梱チェックまでを必須とする
 - libwebp を改変していないこと（サブモジュールの固定タグ・コミットのまま）
 

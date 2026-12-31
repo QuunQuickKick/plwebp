@@ -196,6 +196,7 @@ def main():
         (os.path.join("libwebp", "COPYING"), "LICENSE.libwebp"),
         (os.path.join("libwebp", "PATENTS"), "PATENTS.libwebp"),
         ("LICENSE", "LICENSE.plwebp"),
+        (os.path.join("common", "pltools-common", "LICENSE"), "LICENSE.pltools-common"),
     ]:
         src_p = os.path.join(ROOT, src_rel)
         dst_p = os.path.join(ROOT, "dist", "licenses", dst_name)
