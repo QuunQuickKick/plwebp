@@ -260,7 +260,10 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
     return false;
   }
   NativeFormatInfo finfo = QueryNativeFormat(factory, native);
-  if (pl::ProbeWicGrayscaleHint(path) == pl::WicGrayscaleHint::kGray) {
+  const bool gray_hint =
+      (container == Container::kPng || container == Container::kTiff) &&
+      pl::ProbeWicGrayscaleHint(path) == pl::WicGrayscaleHint::kGray;
+  if (gray_hint) {
     finfo.gray = true;
   }
   // Indexed formats may carry transparency through the palette even though
