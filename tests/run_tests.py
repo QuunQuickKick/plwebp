@@ -977,6 +977,35 @@ def main():
           sorted(os.listdir(multi)) == ["photo_srgb_8_webp.webp",
                                         "small_srgb_webp.webp"],
           f"quiet multi: rc={rc} out={out!r} files={os.listdir(multi)}")
+    # Multiple inputs processed in parallel.
+    par = work("multi_parallel")
+    os.makedirs(par)
+    rc, out, err = run(["--quiet", "--jobs", "4", "-o", par,
+                        data("photo_srgb_8.png"), small_png])
+    check(rc == 0 and out == "" and
+          sorted(os.listdir(par)) == ["photo_srgb_8_webp.webp",
+                                      "small_srgb_webp.webp"],
+          f"parallel multi: rc={rc} out={out!r} files={os.listdir(par)}")
+    for name in ("photo_srgb_8_webp.webp", "small_srgb_webp.webp"):
+        check(read_bytes(os.path.join(par, name)) ==
+              read_bytes(os.path.join(multi, name)),
+              f"parallel output differs from sequential: {name}")
+
+    # Parallel jobs must still allocate unique names for colliding outputs.
+    dupdir = work("multi_parallel_dup")
+    os.makedirs(dupdir)
+    dup_png = os.path.join(dupdir, "same_stem.png")
+    dup_tif = os.path.join(dupdir, "same_stem.tif")
+    shutil.copyfile(data("photo_srgb_8.png"), dup_png)
+    shutil.copyfile(data("photo_srgb_8.tif"), dup_tif)
+    dupe_out = work("multi_parallel_dup_out")
+    os.makedirs(dupe_out)
+    rc, out, err = run(["--quiet", "--jobs", "4", "-o", dupe_out,
+                        "--suffix", "", dup_png, dup_tif])
+    check(rc == 0 and sorted(os.listdir(dupe_out)) == [
+        "same_stem-1.webp", "same_stem.webp"
+    ], f"parallel duplicate-name: rc={rc} err={err!r} files={os.listdir(dupe_out)}")
+
     rc, out, err = run(["-o", multi, "--verbose", data("photo_srgb_8.png"),
                         work("missing-one.tif")])
     check(rc == 1 and "file not found" in err and
