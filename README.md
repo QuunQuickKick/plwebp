@@ -14,7 +14,7 @@
 - 既定は **ロッシー WebP（VP8、4:2:0、8bit）**、`quality=86`、`method=6`、`preset=default`、`sharp_yuv=true`（色エッジの滲み軽減）
 - **ロスレス WebP（VP8L）**：`--lossless` / `lossless=true`。8bit 入力は画素完全一致。16bit 入力は 8bit に縮小されるため完全一致にはならない
 - **アルファチャンネル対応**：透過 PNG / TIFF / GIF を RGBA のまま WebP に保存。ロッシー時は `ALPH` チャンク、ロスレス時は VP8L 内に格納。全画素不透明ならアルファを落として RGB で保存
-- **EXIF・ICC・XMP を保持**：EXIF は `Exif\0\0` を除いた生の TIFF 構造で EXIF チャンクへ、ICC は ICCP へそのまま、XMP は `XMP ` チャンクへ格納。`--no-exif` / `--no-icc` / `--no-xmp` で個別に無効化可能
+- **EXIF・ICC・XMP を保持**：EXIF は `Exif\0\0` を除いた生の TIFF 構造で EXIF チャンクへ、ICC は ICCP へそのまま、XMP は `XMP ` チャンクへ格納。`--no-exif` / `--no-icc` / `--no-xmp` で個別に無効化可能。IPTC（IIM）は WebP の標準メタデータとして保持できないため、検出時に `note:` を出してスキップします
 - **グレースケール入力**は R=G=B の RGB として保存（WebP にグレースケール形式はない）。GRAY ICC は WebP の RGB サンプルに適用できないためスキップして `note:` を表示
 - 16bit / 浮動小数点 / 広色域入力は 8bit に縮小（WebP は 8bit のみ）。16bit 以上の入力では `note:` を表示
 - 最大寸法は **16383×16383**（WebP / libwebp の上限）。超える入力はエラー
