@@ -106,6 +106,7 @@ libwebp のライセンスファイルは**改変せずそのまま**同梱し�
 ## バージョン履歴
 
 - `0.1.0` — 初期リリース。PhotoLab 9 中間ファイルの自動処理、TIFF / PNG / JPEG / BMP / GIF 入力、ロッシー WebP（既定 `quality=86`、`method=6`、`sharp_yuv=true`）、ロスレス VP8L、アルファチャンネル対応、ICC / EXIF / XMP 保持、進捗表示、複数入力の並列処理（`jobs` / `--jobs`）、libwebp v1.6.0 以降の main 修正（固定コミット `f15e2860`）を含む
+- `0.1.1` — 共通コアの WIC デコーダー（`pl::DecodeImageWithWic()` の `kBgr8Alpha` モード）へ移行（機能追加なし）。BGR/BGRA 出力、全不透明アルファの除去、16,383 画素上限、WebP 入力拒否、16-bit / グレー入力の `note:` を維持し、plwebp 側の `win_decode.cc` を削除
 
 ## リリース手順（`tools\release.ps1`）
 
