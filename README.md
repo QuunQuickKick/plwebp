@@ -6,7 +6,7 @@
 > 本プロジェクトは DxO Labs、Google LLC、WebM Project、libwebp の各プロジェクトとは無関係の非公式ツールであり、提携・承認・スポンサー関係はありません。
 > DxO および PhotoLab は DxO Labs の商標です。WebP、Google、libwebp は Google LLC の商標です。その他の名称は各所有者の商標です。
 
-**バージョン: 0.1.0** ｜ Windows 10・11 x64 ｜ ライセンス: BSD-3-Clause
+**バージョン: 0.1.1** ｜ Windows 10・11 x64 ｜ ライセンス: BSD-3-Clause
 
 ## 特徴
 
