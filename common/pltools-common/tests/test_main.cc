@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 QQK
 #include <windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
 
 #include <algorithm>
 #include <atomic>
@@ -1624,6 +1626,720 @@ void TestWicHelpers() {
         pl::WicGrayscaleHint::kUnknown);
 }
 
+// ---------------------------------------------------------------------------
+// WIC decoder test helpers
+// ---------------------------------------------------------------------------
+
+uint32_t TestCrc32(const uint8_t* data, size_t size) {
+  uint32_t crc = 0xFFFFFFFFu;
+  for (size_t i = 0; i < size; ++i) {
+    crc ^= data[i];
+    for (int k = 0; k < 8; ++k) {
+      crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+    }
+  }
+  return ~crc;
+}
+
+uint32_t TestAdler32(const std::vector<uint8_t>& data) {
+  uint32_t a = 1, b = 0;
+  for (uint8_t v : data) {
+    a = (a + v) % 65521u;
+    b = (b + a) % 65521u;
+  }
+  return (b << 16) | a;
+}
+
+std::vector<uint8_t> TestZlibStore(const std::vector<uint8_t>& raw) {
+  std::vector<uint8_t> out = {0x78, 0x01};
+  size_t pos = 0;
+  do {
+    const size_t chunk = std::min<size_t>(raw.size() - pos, 65535);
+    const bool final = pos + chunk == raw.size();
+    out.push_back(final ? 0x01 : 0x00);
+    out.push_back((uint8_t)(chunk & 0xFF));
+    out.push_back((uint8_t)(chunk >> 8));
+    const uint16_t nlen = (uint16_t)~(uint16_t)chunk;
+    out.push_back((uint8_t)(nlen & 0xFF));
+    out.push_back((uint8_t)(nlen >> 8));
+    out.insert(out.end(), raw.begin() + pos, raw.begin() + pos + chunk);
+    pos += chunk;
+  } while (pos < raw.size());
+  const uint32_t adler = TestAdler32(raw);
+  out.push_back((uint8_t)(adler >> 24));
+  out.push_back((uint8_t)(adler >> 16));
+  out.push_back((uint8_t)(adler >> 8));
+  out.push_back((uint8_t)adler);
+  return out;
+}
+
+std::vector<uint8_t> TestPngChunk(const char type[4],
+                                  const std::vector<uint8_t>& data) {
+  std::vector<uint8_t> out;
+  const uint32_t n = (uint32_t)data.size();
+  out.push_back((uint8_t)(n >> 24));
+  out.push_back((uint8_t)(n >> 16));
+  out.push_back((uint8_t)(n >> 8));
+  out.push_back((uint8_t)n);
+  out.insert(out.end(), type, type + 4);
+  out.insert(out.end(), data.begin(), data.end());
+  const uint32_t crc = TestCrc32(out.data() + 4, out.size() - 4);
+  out.push_back((uint8_t)(crc >> 24));
+  out.push_back((uint8_t)(crc >> 16));
+  out.push_back((uint8_t)(crc >> 8));
+  out.push_back((uint8_t)crc);
+  return out;
+}
+
+void TestPushBe16(std::vector<uint8_t>* out, uint16_t v) {
+  out->push_back((uint8_t)(v >> 8));
+  out->push_back((uint8_t)v);
+}
+
+// Builds a valid PNG with correctly computed CRCs and a stored zlib stream.
+// `samples` holds tightly packed rows without PNG filter bytes; 16-bit
+// samples must be big-endian (PNG order). `extra` chunks are inserted before
+// IDAT in the given order.
+std::vector<uint8_t> BuildTestPng(
+    uint32_t w, uint32_t h, uint8_t bit_depth, uint8_t color_type,
+    const std::vector<uint8_t>& samples,
+    const std::vector<std::pair<std::string, std::vector<uint8_t>>>& extra = {},
+    const std::vector<uint8_t>& palette = {},
+    const std::vector<uint8_t>& trns = {}) {
+  std::vector<uint8_t> png = {137, 80, 78, 71, 13, 10, 26, 10};
+  std::vector<uint8_t> ihdr;
+  ihdr.push_back((uint8_t)(w >> 24));
+  ihdr.push_back((uint8_t)(w >> 16));
+  ihdr.push_back((uint8_t)(w >> 8));
+  ihdr.push_back((uint8_t)w);
+  ihdr.push_back((uint8_t)(h >> 24));
+  ihdr.push_back((uint8_t)(h >> 16));
+  ihdr.push_back((uint8_t)(h >> 8));
+  ihdr.push_back((uint8_t)h);
+  ihdr.push_back(bit_depth);
+  ihdr.push_back(color_type);
+  ihdr.push_back(0);
+  ihdr.push_back(0);
+  ihdr.push_back(0);
+  auto append = [&](const std::vector<uint8_t>& chunk) {
+    png.insert(png.end(), chunk.begin(), chunk.end());
+  };
+  append(TestPngChunk("IHDR", ihdr));
+  if (!palette.empty()) append(TestPngChunk("PLTE", palette));
+  if (!trns.empty()) append(TestPngChunk("tRNS", trns));
+  for (const auto& entry : extra) {
+    append(TestPngChunk(entry.first.c_str(), entry.second));
+  }
+  const size_t row_bytes = h == 0 ? 0 : samples.size() / h;
+  std::vector<uint8_t> raw;
+  raw.reserve((row_bytes + 1) * h);
+  for (uint32_t y = 0; y < h; ++y) {
+    raw.push_back(0);  // filter type: None
+    raw.insert(raw.end(), samples.begin() + (size_t)y * row_bytes,
+               samples.begin() + (size_t)(y + 1) * row_bytes);
+  }
+  append(TestPngChunk("IDAT", TestZlibStore(raw)));
+  append(TestPngChunk("IEND", {}));
+  return png;
+}
+
+void TestWicDecode() {
+  using pl::DecodedImage;
+  using pl::DecodeImageWithWic;
+  using pl::WicDecodeMode;
+  using pl::WicDecodeOptions;
+  using Microsoft::WRL::ComPtr;
+
+  TempDir dir;
+  const HRESULT co_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+  if (FAILED(co_hr)) {
+    CHECK(!"CoInitializeEx failed");
+    return;
+  }
+  {
+    ComPtr<IWICImagingFactory> factory;
+    HRESULT hr = CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                                  CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&factory));
+    CHECK(SUCCEEDED(hr) && factory);
+    if (SUCCEEDED(hr) && factory) {
+      // 8-bit RGB, default mode. Two rows check stride handling.
+      const std::vector<uint8_t> rgb8 = {255, 0, 0, 0, 128, 255,
+                                         10, 20, 30, 200, 100, 50};
+      const std::wstring p_rgb8 = dir.file(L"rgb8.png");
+      CHECK(WriteBytes(p_rgb8, BuildTestPng(2, 2, 8, 2, rgb8)));
+      DecodedImage img;
+      std::wstring err;
+      CHECK(DecodeImageWithWic(factory.Get(), p_rgb8, WicDecodeOptions(),
+                               &img, &err));
+      CHECK(img.width == 2 && img.height == 2);
+      CHECK(img.channels == 3 && !img.is_16bit && !img.has_alpha);
+      CHECK(!img.source_16bit && !img.was_gray);
+      CHECK(img.format == L"PNG 8-bit RGB");
+      CHECK(img.pixels == rgb8);
+
+      // 16-bit grayscale, default mode preserves 16-bit samples.
+      std::vector<uint8_t> gray16;
+      TestPushBe16(&gray16, 0x1234);
+      TestPushBe16(&gray16, 0xABCD);
+      const std::wstring p_gray16 = dir.file(L"gray16.png");
+      CHECK(WriteBytes(p_gray16, BuildTestPng(2, 1, 16, 0, gray16)));
+      CHECK(DecodeImageWithWic(factory.Get(), p_gray16, WicDecodeOptions(),
+                               &img, &err));
+      CHECK(img.channels == 1 && img.is_16bit && !img.has_alpha);
+      CHECK(img.source_16bit && img.was_gray);
+      CHECK(img.format == L"PNG 16-bit gray");
+      const std::vector<uint8_t> gray16_le = {0x34, 0x12, 0xCD, 0xAB};
+      CHECK(img.pixels == gray16_le);
+
+      // 16-bit RGB, default mode preserves 16-bit RGB samples.
+      std::vector<uint8_t> rgb16;
+      TestPushBe16(&rgb16, 0x1234);
+      TestPushBe16(&rgb16, 0x5678);
+      TestPushBe16(&rgb16, 0x9ABC);
+      const std::wstring p_rgb16 = dir.file(L"rgb16.png");
+      CHECK(WriteBytes(p_rgb16, BuildTestPng(1, 1, 16, 2, rgb16)));
+      CHECK(DecodeImageWithWic(factory.Get(), p_rgb16, WicDecodeOptions(),
+                               &img, &err));
+      CHECK(img.channels == 3 && img.is_16bit && img.source_16bit &&
+            !img.was_gray);
+      CHECK(img.format == L"PNG 16-bit RGB");
+      const std::vector<uint8_t> rgb16_le = {0x34, 0x12, 0x78, 0x56,
+                                             0xBC, 0x9A};
+      CHECK(img.pixels == rgb16_le);
+
+      // Grayscale + alpha: default mode drops alpha and keeps grayscale.
+      const std::vector<uint8_t> gray_alpha = {100, 255, 50, 0};
+      const std::wstring p_graya = dir.file(L"graya.png");
+      CHECK(WriteBytes(p_graya, BuildTestPng(2, 1, 8, 4, gray_alpha)));
+      CHECK(DecodeImageWithWic(factory.Get(), p_graya, WicDecodeOptions(),
+                               &img, &err));
+      CHECK(img.channels == 1 && !img.has_alpha && img.was_gray &&
+            !img.is_16bit);
+      CHECK(img.format == L"PNG 8-bit gray");
+      const std::vector<uint8_t> gray_alpha_values = {100, 50};
+      CHECK(img.pixels == gray_alpha_values);
+
+      // RGBA with all alpha == 255: BGR mode drops the opaque alpha channel
+      // across multiple rows.
+      const std::vector<uint8_t> rgba_opaque = {
+          10, 20, 30, 255,   40, 50, 60, 255,
+          70, 80, 90, 255,   100, 110, 120, 255};
+      const std::wstring p_opaque = dir.file(L"rgba_opaque.png");
+      CHECK(WriteBytes(p_opaque,
+                       BuildTestPng(2, 2, 8, 6, rgba_opaque)));
+      WicDecodeOptions bgr_opts;
+      bgr_opts.mode = WicDecodeMode::kBgr8Alpha;
+      CHECK(DecodeImageWithWic(factory.Get(), p_opaque, bgr_opts, &img,
+                               &err));
+      CHECK(img.channels == 3 && !img.has_alpha && !img.is_16bit);
+      CHECK(!img.was_gray && !img.source_16bit);
+      CHECK(img.format == L"PNG 8-bit RGB");
+      const std::vector<uint8_t> bgr_opaque = {30, 20, 10, 60, 50, 40,
+                                              90, 80, 70, 120, 110, 100};
+      CHECK(img.pixels == bgr_opaque);
+
+      // RGBA with transparency: BGR mode keeps BGRA straight alpha.
+      const std::vector<uint8_t> rgba_alpha = {
+          10, 20, 30, 128,  40, 50, 60, 255,
+          70, 80, 90, 255,  100, 110, 120, 0};
+      const std::wstring p_alpha = dir.file(L"rgba_alpha.png");
+      CHECK(WriteBytes(p_alpha, BuildTestPng(2, 2, 8, 6, rgba_alpha)));
+      CHECK(DecodeImageWithWic(factory.Get(), p_alpha, bgr_opts, &img, &err));
+      CHECK(img.channels == 4 && img.has_alpha && !img.is_16bit);
+      const std::vector<uint8_t> bgra_alpha = {
+          30, 20, 10, 128,   60, 50, 40, 255,
+          90, 80, 70, 255,   120, 110, 100, 0};
+      CHECK(img.pixels == bgra_alpha);
+
+      // Default RGB mode on the same RGBA file discards alpha in RGB order.
+      CHECK(DecodeImageWithWic(factory.Get(), p_alpha, WicDecodeOptions(),
+                               &img, &err));
+      CHECK(img.channels == 3 && !img.has_alpha);
+      const std::vector<uint8_t> rgb_alpha = {
+          10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120};
+      CHECK(img.pixels == rgb_alpha);
+
+      // Indexed PNG with a transparent palette entry.
+      const std::vector<uint8_t> palette = {255, 0, 0, 0, 255, 0};
+      const std::vector<uint8_t> trns = {0};
+      const std::wstring p_indexed = dir.file(L"indexed.png");
+      CHECK(WriteBytes(p_indexed,
+                       BuildTestPng(2, 1, 8, 3, {0, 1}, {}, palette, trns)));
+      CHECK(DecodeImageWithWic(factory.Get(), p_indexed, bgr_opts, &img,
+                               &err));
+      CHECK(img.channels == 4 && img.has_alpha);
+      const std::vector<uint8_t> indexed_bgra = {0, 0, 255, 0, 0, 255, 0, 255};
+      CHECK(img.pixels == indexed_bgra);
+
+      // Indexed PNG without transparency still takes the alpha-capable path
+      // and compacts the opaque BGRA result back to BGR.
+      const std::wstring p_indexed_opaque = dir.file(L"indexed_opaque.png");
+      CHECK(WriteBytes(
+          p_indexed_opaque,
+          BuildTestPng(2, 1, 8, 3, {0, 1}, {}, palette)));
+      CHECK(DecodeImageWithWic(factory.Get(), p_indexed_opaque, bgr_opts, &img,
+                               &err));
+      CHECK(img.channels == 3 && !img.has_alpha);
+      const std::vector<uint8_t> indexed_bgr = {0, 0, 255, 0, 255, 0};
+      CHECK(img.pixels == indexed_bgr);
+
+      // BGR mode reduces 16-bit grayscale to 8-bit color but reports the
+      // source properties and keeps the source format description.
+      CHECK(DecodeImageWithWic(factory.Get(), p_gray16, bgr_opts, &img, &err));
+      CHECK(img.channels == 3 && !img.is_16bit && !img.has_alpha);
+      CHECK(img.source_16bit && img.was_gray);
+      CHECK(img.format == L"PNG 16-bit gray");
+      CHECK(img.pixels.size() == 6);
+      if (img.pixels.size() == 6) {
+        // Grayscale expansion must yield B == G == R for each pixel.
+        CHECK(img.pixels[0] == img.pixels[1] &&
+              img.pixels[1] == img.pixels[2]);
+        CHECK(img.pixels[3] == img.pixels[4] &&
+              img.pixels[4] == img.pixels[5]);
+        CHECK(img.pixels[0] < img.pixels[3]);
+      }
+
+      // PNG metadata and ICC extraction.
+      std::vector<uint8_t> exif_tiff = BuildSyntheticTiff(
+          true, {TestEntry(274, 3, 1, TestBytes16(6, true))}, {}, {}, {},
+          false);
+      std::vector<uint8_t> exif_chunk = exif_tiff;
+      std::vector<uint8_t> xmp_packet = {'<', 'x', '>', '1', '<', '/', 'x',
+                                         '>'};
+      std::vector<uint8_t> itxt_xmp;
+      const std::string xmp_kw = "XML:com.adobe.xmp";
+      itxt_xmp.insert(itxt_xmp.end(), xmp_kw.begin(), xmp_kw.end());
+      itxt_xmp.push_back(0);
+      itxt_xmp.push_back(0);
+      itxt_xmp.push_back(0);
+      itxt_xmp.push_back(0);
+      itxt_xmp.push_back(0);
+      itxt_xmp.insert(itxt_xmp.end(), xmp_packet.begin(), xmp_packet.end());
+      const std::vector<uint8_t> iptc_data = {
+          0x1C, 0x02, 0x05, 0x00, 0x02, 'H', 'i'};
+      auto hexify = [](const std::vector<uint8_t>& d) {
+        static const char kHex[] = "0123456789abcdef";
+        std::string s;
+        for (uint8_t b : d) {
+          s.push_back(kHex[b >> 4]);
+          s.push_back(kHex[b & 15]);
+        }
+        return s;
+      };
+      char iptc_len[32];
+      std::snprintf(iptc_len, sizeof(iptc_len), "%8zu\n", iptc_data.size());
+      const std::string iptc_text =
+          std::string("\niptc\n") + iptc_len + hexify(iptc_data) + "\n";
+      std::vector<uint8_t> itxt_iptc;
+      const std::string iptc_kw = "Raw profile type iptc";
+      itxt_iptc.insert(itxt_iptc.end(), iptc_kw.begin(), iptc_kw.end());
+      itxt_iptc.push_back(0);
+      itxt_iptc.push_back(0);
+      itxt_iptc.push_back(0);
+      itxt_iptc.push_back(0);
+      itxt_iptc.push_back(0);
+      itxt_iptc.insert(itxt_iptc.end(), iptc_text.begin(), iptc_text.end());
+      std::vector<uint8_t> icc_profile(132, 0);
+      icc_profile[0] = 0;
+      icc_profile[1] = 0;
+      icc_profile[2] = 0;
+      icc_profile[3] = 132;
+      std::memcpy(icc_profile.data() + 16, "RGB ", 4);
+      std::memcpy(icc_profile.data() + 20, "XYZ ", 4);
+      std::memcpy(icc_profile.data() + 36, "acsp", 4);
+      std::vector<uint8_t> iccp = {'t', 'e', 's', 't', 0, 0};
+      const std::vector<uint8_t> iccp_z = TestZlibStore(icc_profile);
+      iccp.insert(iccp.end(), iccp_z.begin(), iccp_z.end());
+      const std::wstring p_meta = dir.file(L"meta.png");
+      CHECK(WriteBytes(
+          p_meta,
+          BuildTestPng(1, 1, 8, 2, {1, 2, 3},
+                       {{"eXIf", exif_chunk},
+                        {"iTXt", itxt_xmp},
+                        {"iTXt", itxt_iptc},
+                        {"iCCP", iccp}})));
+      std::vector<std::string> warnings;
+      CHECK(DecodeImageWithWic(factory.Get(), p_meta, WicDecodeOptions(),
+                               &img, &err, &warnings));
+      CHECK(img.exif.size() == exif_tiff.size() + 6);
+      CHECK(std::memcmp(img.exif.data(), "Exif\0\0", 6) == 0);
+      CHECK(std::memcmp(img.exif.data() + 6, exif_tiff.data(),
+                        exif_tiff.size()) == 0);
+      CHECK(img.xmp == xmp_packet);
+      CHECK(img.iptc == iptc_data);
+      CHECK(img.icc == icc_profile);
+      CHECK(warnings.empty());
+
+      // Passing nullptr for warnings must not crash or change the result.
+      DecodedImage img_no_warnings;
+      std::wstring err_no_warnings;
+      CHECK(DecodeImageWithWic(factory.Get(), p_meta, WicDecodeOptions(),
+                               &img_no_warnings, &err_no_warnings, nullptr));
+      CHECK(img_no_warnings.xmp == xmp_packet);
+      CHECK(img_no_warnings.exif == img.exif);
+
+      // Corrupt compressed XMP must not prevent pixel decoding.
+      std::vector<uint8_t> bad_xmp_chunk;
+      bad_xmp_chunk.insert(bad_xmp_chunk.end(), xmp_kw.begin(), xmp_kw.end());
+      bad_xmp_chunk.push_back(0);
+      bad_xmp_chunk.push_back(1);  // compressed
+      bad_xmp_chunk.push_back(0);  // zlib
+      bad_xmp_chunk.push_back(0);  // empty language tag
+      bad_xmp_chunk.push_back(0);  // empty translated keyword
+      bad_xmp_chunk.push_back(0xFF);
+      bad_xmp_chunk.push_back(0xFF);
+      const std::wstring p_bad_xmp = dir.file(L"bad_xmp.png");
+      CHECK(WriteBytes(p_bad_xmp,
+                       BuildTestPng(1, 1, 8, 2, {9, 8, 7},
+                                    {{"iTXt", bad_xmp_chunk}})));
+      warnings.clear();
+      CHECK(DecodeImageWithWic(factory.Get(), p_bad_xmp, WicDecodeOptions(),
+                               &img, &err, &warnings));
+      CHECK(img.pixels == std::vector<uint8_t>({9, 8, 7}));
+      CHECK(img.xmp.empty());
+      bool bad_xmp_warning = false;
+      for (const auto& warning : warnings) {
+        if (warning.find("compressed PNG text XMP is corrupted") !=
+            std::string::npos) {
+          bad_xmp_warning = true;
+        }
+      }
+      CHECK(bad_xmp_warning);
+
+      // Encodes a 2x2 BGR bitmap with the given WIC container format.
+      auto write_wic_image = [&](const GUID& container,
+                                 const std::wstring& path) {
+        ComPtr<IWICBitmap> bitmap;
+        hr = factory->CreateBitmap(2, 2, GUID_WICPixelFormat24bppBGR,
+                                   WICBitmapCacheOnLoad, &bitmap);
+        if (FAILED(hr)) return false;
+        {
+          WICRect rc = {0, 0, 2, 2};
+          ComPtr<IWICBitmapLock> lock;
+          hr = bitmap->Lock(&rc, WICBitmapLockWrite, &lock);
+          if (FAILED(hr)) return false;
+          UINT stride = 0, cb = 0;
+          BYTE* data = nullptr;
+          hr = lock->GetStride(&stride);
+          if (SUCCEEDED(hr)) hr = lock->GetDataPointer(&cb, &data);
+          if (FAILED(hr) || stride < 6 || cb < 12) return false;
+          for (int y = 0; y < 2; ++y) {
+            for (int x = 0; x < 2; ++x) {
+              BYTE* p = data + y * stride + x * 3;
+              p[0] = (BYTE)(20 + x * 40);
+              p[1] = (BYTE)(60 + y * 40);
+              p[2] = (BYTE)(200 - x * 50);
+            }
+          }
+        }
+        ComPtr<IWICStream> stream;
+        hr = factory->CreateStream(&stream);
+        if (FAILED(hr)) return false;
+        hr = stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE);
+        if (FAILED(hr)) return false;
+        ComPtr<IWICBitmapEncoder> encoder;
+        hr = factory->CreateEncoder(container, nullptr, &encoder);
+        if (FAILED(hr)) return false;
+        hr = encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache);
+        if (FAILED(hr)) return false;
+        ComPtr<IWICBitmapFrameEncode> frame_enc;
+        ComPtr<IPropertyBag2> props;
+        hr = encoder->CreateNewFrame(&frame_enc, &props);
+        if (FAILED(hr)) return false;
+        hr = frame_enc->Initialize(props.Get());
+        if (FAILED(hr)) return false;
+        hr = frame_enc->SetSize(2, 2);
+        if (FAILED(hr)) return false;
+        WICPixelFormatGUID fmt = GUID_WICPixelFormat24bppBGR;
+        hr = frame_enc->SetPixelFormat(&fmt);
+        if (FAILED(hr)) return false;
+        hr = frame_enc->WriteSource(bitmap.Get(), nullptr);
+        if (FAILED(hr)) return false;
+        hr = frame_enc->Commit();
+        if (FAILED(hr)) return false;
+        return SUCCEEDED(encoder->Commit());
+      };
+      const std::wstring p_jpeg_base = dir.file(L"base.jpg");
+      CHECK(write_wic_image(GUID_ContainerFormatJpeg, p_jpeg_base));
+      const std::vector<uint8_t> jpeg_base = ReadAll(p_jpeg_base);
+      CHECK(jpeg_base.size() > 4 && jpeg_base[0] == 0xFF &&
+            jpeg_base[1] == 0xD8);
+
+      // TIFF decoded through the WIC encoder output also exercises the
+      // direct-TIFF metadata paths with a valid pixel payload.
+      const std::wstring p_tiff = dir.file(L"base.tif");
+      CHECK(write_wic_image(GUID_ContainerFormatTiff, p_tiff));
+      DecodedImage tiff_img;
+      std::wstring tiff_err;
+      CHECK(DecodeImageWithWic(factory.Get(), p_tiff, WicDecodeOptions(),
+                               &tiff_img, &tiff_err));
+      CHECK(tiff_img.width == 2 && tiff_img.height == 2 &&
+            tiff_img.channels == 3);
+      CHECK(tiff_img.format == L"TIFF 8-bit RGB");
+      CHECK(tiff_img.pixels.size() == 12);
+      CHECK(tiff_img.iptc.empty());
+
+      // A hand-built uncompressed 1x1 RGB TIFF with EXIF (including a bulky
+      // MakerNote) and XMP exercises direct TIFF metadata extraction and the
+      // max_exif_bytes option.
+      const std::vector<uint8_t> maker_note(300, 0x5A);
+      std::vector<TestTiffEntry> tiff_ifd0 = {
+          TestEntry(256, 4, 1, TestBytes32(1, true)),
+          TestEntry(257, 4, 1, TestBytes32(1, true)),
+          TestEntry(258, 3, 3, {8, 0, 8, 0, 8, 0}),
+          TestEntry(259, 3, 1, TestBytes16(1, true)),
+          TestEntry(262, 3, 1, TestBytes16(2, true)),
+          TestEntry(273, 4, 1, TestBytes32(0, true)),  // StripOffsets
+          TestEntry(274, 3, 1, TestBytes16(6, true)),
+          TestEntry(277, 3, 1, TestBytes16(3, true)),
+          TestEntry(278, 4, 1, TestBytes32(1, true)),
+          TestEntry(279, 4, 1, TestBytes32(3, true)),
+          TestEntry(284, 3, 1, TestBytes16(1, true)),
+          TestEntry(700, 1, (uint32_t)xmp_packet.size(), xmp_packet),
+      };
+      std::vector<TestTiffEntry> tiff_exif = {
+          TestEntry(37500, 7, (uint32_t)maker_note.size(), maker_note),
+      };
+      std::vector<uint8_t> tiff_meta =
+          BuildSyntheticTiff(true, tiff_ifd0, tiff_exif, {}, {}, false);
+      const uint16_t tiff_count =
+          (uint16_t)(tiff_meta[8] | (tiff_meta[9] << 8));
+      const uint32_t strip_off = (uint32_t)tiff_meta.size();
+      bool patched_strip = false;
+      for (uint16_t i = 0; i < tiff_count; ++i) {
+        const size_t p = 10 + (size_t)i * 12;
+        const uint16_t tag =
+            (uint16_t)(tiff_meta[p] | (tiff_meta[p + 1] << 8));
+        if (tag == 273) {
+          TestPut32(&tiff_meta, p + 8, strip_off, true);
+          patched_strip = true;
+        }
+      }
+      CHECK(patched_strip);
+      tiff_meta.insert(tiff_meta.end(), {255, 0, 0});
+      const std::wstring p_tiff_meta = dir.file(L"meta.tif");
+      CHECK(WriteBytes(p_tiff_meta, tiff_meta));
+      warnings.clear();
+      CHECK(DecodeImageWithWic(factory.Get(), p_tiff_meta, WicDecodeOptions(),
+                               &tiff_img, &tiff_err, &warnings));
+      CHECK(tiff_img.width == 1 && tiff_img.height == 1 &&
+            tiff_img.channels == 3);
+      CHECK(tiff_img.pixels == std::vector<uint8_t>({255, 0, 0}));
+      CHECK(tiff_img.format == L"TIFF 8-bit RGB");
+      CHECK(tiff_img.exif.size() > 306);
+      CHECK(pl::ExifOrientation(tiff_img.exif) == 6);
+      CHECK(tiff_img.xmp == xmp_packet);
+      CHECK(warnings.empty());
+
+      WicDecodeOptions small_exif;
+      small_exif.max_exif_bytes = 64;
+      warnings.clear();
+      CHECK(DecodeImageWithWic(factory.Get(), p_tiff_meta, small_exif,
+                               &tiff_img, &tiff_err, &warnings));
+      CHECK(tiff_img.exif.size() <= 64);
+      CHECK(pl::ExifOrientation(tiff_img.exif) == 6);
+      bool maker_note_warning = false;
+      for (const auto& warning : warnings) {
+        if (warning.find("MakerNote") != std::string::npos &&
+            warning.find("64-byte limit") != std::string::npos) {
+          maker_note_warning = true;
+        }
+      }
+      CHECK(maker_note_warning);
+
+      // Minimal 24-bit BMP (2x1): metadata is skipped and RGB/BGR paths work.
+      std::vector<uint8_t> bmp(54 + 8, 0);
+      bmp[0] = 'B';
+      bmp[1] = 'M';
+      bmp[2] = 62;
+      bmp[10] = 54;
+      bmp[14] = 40;
+      bmp[18] = 2;    // width
+      bmp[22] = 1;    // height
+      bmp[26] = 1;    // planes
+      bmp[28] = 24;   // bits per pixel
+      bmp[34] = 8;    // image size including row padding
+      bmp[54] = 0;    // red pixel, BGR order
+      bmp[55] = 0;
+      bmp[56] = 255;
+      bmp[57] = 0;    // green pixel
+      bmp[58] = 255;
+      bmp[59] = 0;
+      const std::wstring p_bmp = dir.file(L"sample.bmp");
+      CHECK(WriteBytes(p_bmp, bmp));
+      warnings.clear();
+      CHECK(DecodeImageWithWic(factory.Get(), p_bmp, WicDecodeOptions(),
+                               &img, &err, &warnings));
+      CHECK(img.width == 2 && img.height == 1 && img.channels == 3);
+      CHECK(img.pixels == std::vector<uint8_t>({255, 0, 0, 0, 255, 0}));
+      CHECK(img.format == L"BMP 8-bit RGB");
+      CHECK(img.exif.empty() && img.xmp.empty() && img.iptc.empty());
+      CHECK(warnings.empty());
+      CHECK(DecodeImageWithWic(factory.Get(), p_bmp, bgr_opts, &img, &err));
+      CHECK(img.pixels == std::vector<uint8_t>({0, 0, 255, 0, 255, 0}));
+
+      // Minimal 2x1 GIF89a with red/green palette and transparent index 0.
+      const std::vector<uint8_t> gif = {
+          71,  73,  70,  56,  57,  97,  2,   0,   1,   0,   129, 0,   0,
+          255, 0,   0,   0,   255, 0,   0,   0,   0,   0,   0,   0,   0,
+          33,  249, 4,   1,   0,   0,   0,   0,   44,  0,   0,   0,   0,
+          2,   0,   1,   0,   0,   8,   5,   0,   1,   4,   8,   8,   0,
+          59};
+      const std::wstring p_gif = dir.file(L"sample.gif");
+      CHECK(WriteBytes(p_gif, gif));
+      warnings.clear();
+      CHECK(DecodeImageWithWic(factory.Get(), p_gif, WicDecodeOptions(),
+                               &img, &err, &warnings));
+      CHECK(img.width == 2 && img.height == 1 && img.channels == 3);
+      CHECK(img.pixels == std::vector<uint8_t>({255, 0, 0, 0, 255, 0}));
+      CHECK(img.format == L"GIF 8-bit RGB");
+      CHECK(img.exif.empty() && img.xmp.empty() && img.iptc.empty());
+      CHECK(warnings.empty());
+      CHECK(DecodeImageWithWic(factory.Get(), p_gif, bgr_opts, &img, &err));
+      CHECK(img.channels == 4 && img.has_alpha);
+      CHECK(img.pixels ==
+            std::vector<uint8_t>({0, 0, 255, 0, 0, 255, 0, 255}));
+      auto app1 = [](const std::vector<uint8_t>& payload) {
+        std::vector<uint8_t> out = {0xFF, 0xE1};
+        const size_t len = payload.size() + 2;
+        out.push_back((uint8_t)(len >> 8));
+        out.push_back((uint8_t)len);
+        out.insert(out.end(), payload.begin(), payload.end());
+        return out;
+      };
+      auto app13 = [](const std::vector<uint8_t>& payload) {
+        std::vector<uint8_t> out = {0xFF, 0xED};
+        const size_t len = payload.size() + 2;
+        out.push_back((uint8_t)(len >> 8));
+        out.push_back((uint8_t)len);
+        out.insert(out.end(), payload.begin(), payload.end());
+        return out;
+      };
+      const std::string xns = "http://ns.adobe.com/xap/1.0/";
+      const std::string extns = "http://ns.adobe.com/xmp/extension/";
+      const std::string guid(32, 'A');
+      const std::string main_xmp =
+          "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF "
+          "xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\" "
+          "xmlns:xmpNote=\"http://ns.adobe.com/xmp/note/\">"
+          "<rdf:Description rdf:about=\"\" xmpNote:HasExtendedXMP=\"" +
+          guid + "\"/></rdf:RDF></x:xmpmeta>";
+      auto ext_payload = [&](uint32_t full_len, uint32_t offset,
+                             const std::string& chunk) {
+        std::vector<uint8_t> p(extns.begin(), extns.end());
+        p.push_back(0);
+        p.insert(p.end(), guid.begin(), guid.end());
+        p.push_back((uint8_t)(full_len >> 24));
+        p.push_back((uint8_t)(full_len >> 16));
+        p.push_back((uint8_t)(full_len >> 8));
+        p.push_back((uint8_t)full_len);
+        p.push_back((uint8_t)(offset >> 24));
+        p.push_back((uint8_t)(offset >> 16));
+        p.push_back((uint8_t)(offset >> 8));
+        p.push_back((uint8_t)offset);
+        p.insert(p.end(), chunk.begin(), chunk.end());
+        return p;
+      };
+      const std::string part1 = "<rdf:Description rdf:about=\"\">";
+      const std::string part2 = "</rdf:Description>";
+      const uint32_t ext_len = (uint32_t)(part1.size() + part2.size());
+      const std::vector<uint8_t> ext1 =
+          ext_payload(ext_len, 0, part1);
+      const std::vector<uint8_t> ext2 =
+          ext_payload(ext_len, (uint32_t)part1.size(), part2);
+
+      std::vector<uint8_t> exif_payload = {'E', 'x', 'i', 'f', 0, 0};
+      exif_payload.insert(exif_payload.end(), exif_tiff.begin(),
+                          exif_tiff.end());
+      std::vector<uint8_t> main_payload(xns.begin(), xns.end());
+      main_payload.push_back(0);
+      main_payload.insert(main_payload.end(), main_xmp.begin(),
+                          main_xmp.end());
+      std::vector<uint8_t> iptc_app13;
+      CHECK(pl::BuildIptcPhotoshopApp13Payload(iptc_data, &iptc_app13));
+      std::vector<uint8_t> jpeg_segments;
+      auto add_seg = [&](const std::vector<uint8_t>& seg) {
+        jpeg_segments.insert(jpeg_segments.end(), seg.begin(), seg.end());
+      };
+      add_seg(app1(exif_payload));
+      add_seg(app1(main_payload));
+      add_seg(app1(ext2));
+      add_seg(app1(ext1));
+      add_seg(app13(iptc_app13));
+      std::vector<uint8_t> jpeg_injected = {0xFF, 0xD8};
+      jpeg_injected.insert(jpeg_injected.end(), jpeg_segments.begin(),
+                           jpeg_segments.end());
+      jpeg_injected.insert(jpeg_injected.end(), jpeg_base.begin() + 2,
+                           jpeg_base.end());
+      const std::wstring p_jpeg = dir.file(L"meta.jpg");
+      CHECK(WriteBytes(p_jpeg, jpeg_injected));
+
+      warnings.clear();
+      CHECK(DecodeImageWithWic(factory.Get(), p_jpeg, WicDecodeOptions(),
+                               &img, &err, &warnings));
+      CHECK(img.width == 2 && img.height == 2 && img.channels == 3);
+      CHECK(img.format == L"JPEG 8-bit RGB");
+      CHECK(img.pixels.size() == 12);
+      CHECK(img.exif == exif_payload);
+      CHECK(img.xmp ==
+            std::vector<uint8_t>(main_xmp.begin(), main_xmp.end()));
+      CHECK(img.xmp_extended.empty());
+      CHECK(img.iptc == iptc_data);
+      bool ext_warning = false;
+      for (const auto& warning : warnings) {
+        if (warning.find("Extended XMP is not supported") !=
+            std::string::npos) {
+          ext_warning = true;
+        }
+      }
+      CHECK(ext_warning);
+
+      WicDecodeOptions ext_opts;
+      ext_opts.collect_extended_xmp = true;
+      warnings.clear();
+      CHECK(DecodeImageWithWic(factory.Get(), p_jpeg, ext_opts, &img, &err,
+                               &warnings));
+      CHECK(img.xmp_extended.size() == 2);
+      if (img.xmp_extended.size() == 2) {
+        CHECK(img.xmp_extended[0] == ext1);
+        CHECK(img.xmp_extended[1] == ext2);
+      }
+      CHECK(warnings.empty());
+
+      // Error paths: WebP input, unknown format, and dimension limits.
+      const std::wstring p_webp = dir.file(L"input.webp");
+      CHECK(WriteBytes(p_webp, {'R', 'I', 'F', 'F', 0, 0, 0, 0,
+                                'W', 'E', 'B', 'P', 0, 0, 0, 0}));
+      CHECK(!DecodeImageWithWic(factory.Get(), p_webp, WicDecodeOptions(),
+                                &img, &err));
+      CHECK(err.find(L"WebP input is not supported") != std::wstring::npos);
+      // A failed decode resets the caller's output image.
+      CHECK(img.width == 0 && img.height == 0 && img.pixels.empty() &&
+            img.xmp.empty() && img.xmp_extended.empty() && img.iptc.empty());
+      const std::wstring p_unknown = dir.file(L"unknown.bin");
+      CHECK(WriteBytes(p_unknown, {1, 2, 3, 4, 5, 6, 7, 8}));
+      CHECK(!DecodeImageWithWic(factory.Get(), p_unknown, WicDecodeOptions(),
+                                &img, &err));
+      CHECK(err.find(L"unsupported or unrecognized file format") !=
+            std::wstring::npos);
+
+      WicDecodeOptions limit_opts;
+      limit_opts.max_dimension = 1;
+      CHECK(!DecodeImageWithWic(factory.Get(), p_rgb8, limit_opts, &img,
+                                &err));
+      CHECK(err.find(L"exceed the limit of 1 pixels per side") !=
+            std::wstring::npos);
+      limit_opts.dimension_limit_name = L"WebP";
+      CHECK(!DecodeImageWithWic(factory.Get(), p_rgb8, limit_opts, &img,
+                                &err));
+      CHECK(err.find(L"exceed the WebP limit of 1 pixels per side") !=
+            std::wstring::npos);
+    }
+  }
+  CoUninitialize();
+}
+
 }  // namespace
 
 int main() {
@@ -1640,6 +2356,7 @@ int main() {
   TestThreadSafeOutput();
   TestThreadSafeReservations();
   TestWicHelpers();
+  TestWicDecode();
   if (g_failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", g_failures);
     return 1;

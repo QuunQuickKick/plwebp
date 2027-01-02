@@ -1,8 +1,8 @@
 {
     "schema":  1,
     "project":  "pltools-common",
-    "version":  "0.10.3",
-    "commit":  "c3d5e4f5fc0f43539e643af1dbd7b83335070fbf",
+    "version":  "0.11.0",
+    "commit":  "df01a603f92ba5df148913385b41b79983ffb994",
     "repository":  "https://github.com/QuunQuickKick/plcommon.git",
     "files":  [
                   {
@@ -15,11 +15,11 @@
                   },
                   {
                       "path":  "CHANGELOG.md",
-                      "sha256":  "beacb4d73eba0d4daa6f7f7b994a1c7f8a19262898f0e719dc9d87060fa1ab85"
+                      "sha256":  "262a4c8f80b1ba24c962aec949469bc409701f2ce5e9b7da53f27824d1d71e00"
                   },
                   {
                       "path":  "CMakeLists.txt",
-                      "sha256":  "580e82dec5543137c76cb373be60d77a55cad23d25a3d9ffc5fb61bc29db113b"
+                      "sha256":  "60d31c4f639b3153abf50b62aebb5a7c7d646dccd26692d9c032c716d5361a79"
                   },
                   {
                       "path":  "CONTRIBUTING.md",
@@ -46,6 +46,10 @@
                       "sha256":  "b72a08a07145a4bd1c52ea0f909e658fc42d86844d0608292e32ac03f86963e3"
                   },
                   {
+                      "path":  "include/pl/image.h",
+                      "sha256":  "7d77a99aacd2d9d13af68d43903fae36ebd16dd53f8e6a2ca901d8eca3cc8912"
+                  },
+                  {
                       "path":  "include/pl/iptc.h",
                       "sha256":  "81882fb4c70c9a6d885fca2724505d6e1576bf1516a2cb0c2e760f0ab7d7c8bf"
                   },
@@ -67,7 +71,7 @@
                   },
                   {
                       "path":  "include/pl/wic.h",
-                      "sha256":  "8e2cb8c065776dd394c5258eb11c2b0918abe752462e52a05aa3647702c0b0bf"
+                      "sha256":  "c58fbab550cf114a9350f4839a73f0be3641006500cd403a82a2a8c2026f8c12"
                   },
                   {
                       "path":  "LICENSE",
@@ -75,7 +79,7 @@
                   },
                   {
                       "path":  "README.md",
-                      "sha256":  "c7ed485bf48d50d78aa4967afe5630b908721f23432de8b5e5082469165fb302"
+                      "sha256":  "202e790ed503e7fbb4e1640c692395ad237e104c12f9fe4cd063c39eb4738096"
                   },
                   {
                       "path":  "SECURITY.md",
@@ -138,8 +142,12 @@
                       "sha256":  "4cebae9b0cd12901d979dcad13c9bbd1f188102d075a84b0b953e4d247c2c64a"
                   },
                   {
+                      "path":  "src/wic_decode.cc",
+                      "sha256":  "0ca171c1a4a0808933575ec3c2b93a616cd86d0db4ced1ce199b5d10014447ea"
+                  },
+                  {
                       "path":  "tests/test_main.cc",
-                      "sha256":  "44117991476e08562e6d23ae4a74786e4f6789fca9eb1a9ace38b63a55f78497"
+                      "sha256":  "14bc5c1af45d908383f094a649b68a4732550cf2816e7d0a3acccd87010d8a07"
                   },
                   {
                       "path":  "tests/test-import-scripts.ps1",
@@ -155,7 +163,7 @@
                   },
                   {
                       "path":  "VERSION",
-                      "sha256":  "0de09bbce2778f7e98f21c3f88a004b87ac9c3540bb2ff6d98cc8441dbdbf804"
+                      "sha256":  "795d6bc79574d2aec03ad9cfec404bb95083c9dd210e6521e0d4199772d28d44"
                   }
               ]
 }

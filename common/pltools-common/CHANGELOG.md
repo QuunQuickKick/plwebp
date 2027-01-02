@@ -4,6 +4,29 @@
 共通コアの公開ヘッダーと振る舞いの変更は SemVer に従います。ツールは固定コミットを
 明示的に更新します。
 
+## 0.11.0 - 2027-01-03
+
+### 追加
+
+- `pl/image.h` に `DecodedImage` を追加。デコード済み画素と ICC / EXIF /
+  XMP / Extended XMP / IPTC の取得結果を共通コアで扱う。
+- `pl/wic.h` に `DecodeImageWithWic()`、`WicDecodeOptions`、`WicDecodeMode`
+  を追加。TIFF / PNG / JPEG / BMP / GIF の 1 フレーム目を WIC でデコードし、
+  ICC プロファイルと EXIF / XMP / IPTC を取得する。
+  - `WicDecodeMode::kRgb` は 8/16-bit の RGB またはグレースケールを保持し、
+    アルファを破棄する。
+  - `WicDecodeMode::kBgr8Alpha` は 8-bit BGR を出力し、透過がある場合は
+    ストレートアルファ付き BGRA を保持する。全画素が不透明なら BGR に詰める。
+  - サイズ上限、TIFF EXIF の上限、Extended XMP の保持、コンテナ判定を
+    オプションで制御できる。
+- WIC デコーダの単体テストを追加。
+
+### 変更
+
+- WebP 入力を `WebP input is not supported` と明示して拒否する。
+- 最大辺の上限を超えた場合のエラーに実寸法と上限を含める。呼び出し元が
+  上限名を指定した場合はその名前を含める。
+
 ## 0.10.3 - 2026-12-30
 
 ### 修正

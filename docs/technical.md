@@ -11,8 +11,8 @@
    - `--version` は `plwebp <version> (libwebp <enc>, libwebpmux <mux>, Windows x64, WIC + libwebp)` を表示する。
    - CLI の `-q/--quality` はロッシー／ロスレスを切り替えない。モードは `--lossless` / `--lossy` で指定し、INI の `lossless` を上書きする（両方指定時は後勝ち）。品質は両モードで有効（ロスレスでは圧縮の手間）。
 
-2. **デコード（`win_decode.cc`）**
-   - ファイル先頭のマジックバイトで形式（TIFF / PNG / JPEG / BMP / GIF）を判定する。`RIFF....WEBP` は「WebP input is not supported」と明示的にエラーにし、WIC コーデックの有無で動作が変わらないようにする。RAW / DNG や AVIF 入力も非対応。
+2. **デコード（共通コアの `pl::DecodeImageWithWic()`）**
+   - ファイル先頭のマジックバイトで形式（TIFF / PNG / JPEG / BMP / GIF）を判定する。デコード本体は `common/pltools-common` の `src/wic_decode.cc` にあり、plwebp は `WicDecodeOptions` で `mode=kBgr8Alpha`、`max_dimension=kMaxWebpDimension`（16383）、`dimension_limit_name=L"WebP"` を指定して呼び出す。`RIFF....WEBP` は共通コアが「WebP input is not supported」と明示的にエラーにし、WIC コーデックの有無で動作が変わらないようにする。RAW / DNG や AVIF 入力も非対応。
    - WIC で 1 フレーム目を開き、`GetSize` の直後（画素変換・確保の前）に **16383×16383 上限**を判定する。超える場合は寸法を含む WebP 用のエラーメッセージで失敗する。
    - ネイティブのピクセル形式を `IWICComponentInfo` → `IWICPixelFormatInfo2` で調べ、ビット深度（16bit 以上か）、グレースケールか、インデックスカラーか、`SupportsTransparency()` を取得する。インデックス形式は `SupportsTransparency()` が FALSE でもパレットに透過があるため、透過候補として扱う。
    - 変換先は 2 通り:
@@ -21,7 +21,7 @@
    - 変換は `WICBitmapDitherTypeNone`。16bit 以上の入力は WIC が 8bit へ縮小するため、`source_16bit` を立てて `note:` を出す（ビット完全一致にはならない）。WIC は回転しないため、画素と EXIF Orientation は整合したまま保持される。
    - 出力は密に詰めた BGR（3 バイト/画素）または BGRA（4 バイト/画素、非乗算アルファ）。`has_alpha` は 255 未満のアルファが存在するときだけ true。
    - 画素バッファは 2GiB 上限、CopyPixels の 32bit サイズ上限を超えないことを確認する。16383×16383 の BGRA は約 1.07GiB で上限内。
-   - ICC は `GetColorContexts`（PNG の iCCP、TIFF のタグ 34675 へのフォールバックあり）。EXIF は JPEG の APP1、PNG の `eXIf`、TIFF はクラシック TIFF の IFD を直接解析して APP1 を構築する（IFD0 の未知タグ・Rating、ExifIFD / GPS / Interop の全タグ、MakerNote のバイト列を保持。画像構造タグと IFD1 サムネイルは除外）。BigTIFF や解析失敗時は WIC のメタデータから再構築し `note:` を出す。XMP は JPEG の APP1、PNG の iTXt（非圧縮・zlib 圧縮）、TIFF の WIC タグ 700 → クラシック TIFF 直接解析から取得。BMP / GIF は EXIF / XMP なし。IPTC（JPEG APP13 / TIFF タグ 33723・34377 / PNG の `Raw profile type iptc`）は WebP の標準メタデータとして保持できないため、検出時は `note:` を出してスキップする（XMP にミラーされた情報は XMP として保持）。取得部分は兄弟ツールと共通の `exif.cc` / `tiff_exif.cc` / `iptc.cc`。
+   - ICC は `GetColorContexts`（PNG の iCCP、TIFF のタグ 34675 へのフォールバックあり）。EXIF は JPEG の APP1、PNG の `eXIf`、TIFF はクラシック TIFF の IFD を直接解析して APP1 を構築する（IFD0 の未知タグ・Rating、ExifIFD / GPS / Interop の全タグ、MakerNote のバイト列を保持。画像構造タグと IFD1 サムネイルは除外）。BigTIFF や解析失敗時は WIC のメタデータから再構築し `note:` を出す。XMP は JPEG の APP1、PNG の iTXt（非圧縮・zlib 圧縮）、TIFF の WIC タグ 700 → クラシック TIFF 直接解析から取得。BMP / GIF は EXIF / XMP なし。IPTC（JPEG APP13 / TIFF タグ 33723・34377 / PNG の `Raw profile type iptc`）は WebP の標準メタデータとして保持できないため、検出時は `main.cc` が `note:` を出してスキップする（XMP にミラーされた情報は XMP として保持）。取得部分は共通コアの `exif.cc` / `tiff_exif.cc` / `iptc.cc`。
 
 3. **出力名の決定**
    - `temp_suffixes`（既定 `_DxO` / `_openWith`）に一致する接尾辞を除去し、`元名 + suffix（既定 _webp） + .webp` を生成する。

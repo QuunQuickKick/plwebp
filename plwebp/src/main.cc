@@ -36,12 +36,12 @@
 #include "common.h"
 #include "encode.h"
 #include "pl/exif.h"
-#include "win_decode.h"
 #include "pl/atomic_write.h"
 #include "pl/console.h"
 #include "pl/job.h"
 #include "pl/path.h"
 #include "pl/progress_window.h"
+#include "pl/wic.h"
 
 using Microsoft::WRL::ComPtr;
 namespace fs = std::filesystem;
@@ -408,9 +408,19 @@ bool ProcessFile(IWICImagingFactory* factory, const std::wstring& input,
   pl::DecodedImage img;
   std::wstring derr;
   std::vector<std::string> meta_warnings;
-  if (!pl::DecodeImageWithWic(factory, input, &img, &derr, &meta_warnings)) {
+  pl::WicDecodeOptions decode_options;
+  decode_options.mode = pl::WicDecodeMode::kBgr8Alpha;
+  decode_options.max_dimension = pl::kMaxWebpDimension;
+  decode_options.dimension_limit_name = L"WebP";
+  if (!pl::DecodeImageWithWic(factory, input, decode_options, &img, &derr,
+                              &meta_warnings)) {
     *error = L"cannot decode image: " + derr;
     return false;
+  }
+  if (!img.iptc.empty()) {
+    meta_warnings.push_back(
+        "IPTC metadata is not supported in WebP output; IPTC was skipped");
+    img.iptc.clear();
   }
   if (img.source_16bit) {
     out->Info(L"note: " + in_path.filename().wstring() +

@@ -10,7 +10,7 @@ DxO PhotoLab 向けの pltools ファミリーで共有する、BSD-3-Clause の
 - コーデック固有の設定型、エンコーダーの初期化、CLI・INI の解釈、ヘルプ文言、
   品質表示は各ツールに置きます。
 - 共通コアには、文字列・ファイル・パス・原子的書き込み、コンソールとログ、
-  進捗表示、EXIF/XMP 補助、および今後追加する WIC デコード・複数ファイル処理の
+  進捗表示、EXIF/XMP 補助、WIC デコード、複数ファイル処理の
   共通処理だけを置きます。
 - GPL / LGPL のコードや、libheif / x265 などのコーデック固有依存は入れません。
   共通コアへ戻す変更は BSD-3-Clause で受け入れます。
@@ -25,7 +25,7 @@ DxO PhotoLab 向けの pltools ファミリーで共有する、BSD-3-Clause の
 | ui | 実装済み | コンソール出力・ログ・進捗バー・進捗ウィンドウ |
 | metadata | 実装済み | JPEG/PNG/TIFF の EXIF/XMP 抽出（PNG の iTXt / tEXt / zTXt XMP を含む）、Extended XMP の取得、XMP パディング調整、TIFF からの直接 EXIF 抽出と WIC 再構築、EXIF 構造検証、Orientation、JPEG マーカー検査 |
 | iptc | 実装済み | JPEG APP13 Photoshop IRB、TIFF タグ 34377 / 33723、PNG の iTXt / tEXt / zTXt `Raw profile type iptc` からの IPTC-NAA 抽出、JPEG APP13 ペイロード構築 |
-| wic | 一部実装 | WIC ピクセル形式の深さ・グレースケール判定、PNG/TIFF ヘッダーからのグレースケール判定。デコード本体の共通化は今後 |
+| wic | 実装済み | WIC ピクセル形式の深さ・グレースケール判定、PNG/TIFF ヘッダーからのグレースケール判定、`DecodeImageWithWic()` による画像デコード、ICC / EXIF / XMP / IPTC の取得 |
 | job | 一部実装 | 同一バッチ内の入力・生成済み出力を保護する予約管理。処理ループ全体の共通化は今後 |
 
 ## 構成

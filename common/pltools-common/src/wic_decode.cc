@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 QQK
-#include "win_decode.h"
+#include "pl/wic.h"
 
 #include <propvarutil.h>
 #include <wrl/client.h>
@@ -8,10 +8,13 @@
 #include <cstdio>
 #include <cstring>
 #include <new>
+#include <utility>
+#include <vector>
 
 #include "pl/exif.h"
+#include "pl/file_io.h"
+#include "pl/image.h"
 #include "pl/iptc.h"
-#include "pl/wic.h"
 
 using Microsoft::WRL::ComPtr;
 
@@ -21,25 +24,23 @@ namespace {
 enum class Container { kUnknown, kJpeg, kPng, kTiff, kBmp, kGif, kWebp };
 
 Container DetectContainer(const std::wstring& path) {
-  HANDLE h = CreateFileW(path.c_str(), GENERIC_READ,
-                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                         nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-  if (h == INVALID_HANDLE_VALUE) return Container::kUnknown;
-  uint8_t b[16] = {};
-  DWORD got = 0;
-  ReadFile(h, b, sizeof(b), &got, nullptr);
-  CloseHandle(h);
+  std::vector<uint8_t> head;
+  if (!ReadFilePrefix(path, 16, &head)) return Container::kUnknown;
+  const uint8_t* b = head.data();
+  const size_t got = head.size();
   if (got >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF)
     return Container::kJpeg;
   static const uint8_t kPng[8] = {137, 80, 78, 71, 13, 10, 26, 10};
-  if (got >= 8 && memcmp(b, kPng, 8) == 0) return Container::kPng;
+  if (got >= 8 && std::memcmp(b, kPng, 8) == 0) return Container::kPng;
   if (got >= 4 && ((b[0] == 'I' && b[1] == 'I' && b[2] == 42 && b[3] == 0) ||
                    (b[0] == 'M' && b[1] == 'M' && b[2] == 0 && b[3] == 42)))
     return Container::kTiff;
   if (got >= 2 && b[0] == 'B' && b[1] == 'M') return Container::kBmp;
-  if (got >= 6 && (memcmp(b, "GIF87a", 6) == 0 || memcmp(b, "GIF89a", 6) == 0))
+  if (got >= 6 &&
+      (std::memcmp(b, "GIF87a", 6) == 0 || std::memcmp(b, "GIF89a", 6) == 0))
     return Container::kGif;
-  if (got >= 12 && memcmp(b, "RIFF", 4) == 0 && memcmp(b + 8, "WEBP", 4) == 0)
+  if (got >= 12 && std::memcmp(b, "RIFF", 4) == 0 &&
+      std::memcmp(b + 8, "WEBP", 4) == 0)
     return Container::kWebp;
   return Container::kUnknown;
 }
@@ -78,12 +79,20 @@ bool IsAlphaFormat(const WICPixelFormatGUID& g) {
          g == GUID_WICPixelFormat16bppBGRA5551 ||
          g == GUID_WICPixelFormat32bppBGRA ||
          g == GUID_WICPixelFormat32bppPBGRA ||
+         g == GUID_WICPixelFormat32bppRGBA ||
+         g == GUID_WICPixelFormat32bppPRGBA ||
+         g == GUID_WICPixelFormat32bppRGBA1010102 ||
+         g == GUID_WICPixelFormat32bppRGBA1010102XR ||
+         g == GUID_WICPixelFormat32bppR10G10B10A2 ||
+         g == GUID_WICPixelFormat32bppR10G10B10A2HDR10 ||
          g == GUID_WICPixelFormat64bppRGBA ||
          g == GUID_WICPixelFormat64bppBGRA ||
          g == GUID_WICPixelFormat64bppPRGBA ||
          g == GUID_WICPixelFormat64bppPBGRA ||
          g == GUID_WICPixelFormat64bppRGBAFixedPoint ||
+         g == GUID_WICPixelFormat64bppBGRAFixedPoint ||
          g == GUID_WICPixelFormat64bppRGBAHalf ||
+         g == GUID_WICPixelFormat64bppPRGBAHalf ||
          g == GUID_WICPixelFormat128bppRGBAFloat ||
          g == GUID_WICPixelFormat128bppPRGBAFloat ||
          g == GUID_WICPixelFormat128bppRGBAFixedPoint ||
@@ -205,10 +214,10 @@ bool ReadBlobMetadata(IWICMetadataQueryReader* reader, LPCWSTR name,
 }  // namespace
 
 bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
-                        DecodedImage* out, std::wstring* err,
-                        std::vector<std::string>* warnings) {
+                        const WicDecodeOptions& options, DecodedImage* out,
+                        std::wstring* err, std::vector<std::string>* warnings) {
   *out = DecodedImage();
-  Container container = DetectContainer(path);
+  const Container container = DetectContainer(path);
   if (container == Container::kWebp) {
     *err = L"WebP input is not supported (supported: TIFF, PNG, JPEG, BMP, "
            L"GIF)";
@@ -242,14 +251,22 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
     *err = L"image has invalid dimensions";
     return false;
   }
-  // WebP (VP8/VP8L through libwebp) accepts at most 16383 pixels per side.
   // Reject oversized images before any pixel conversion or allocation.
-  if (w > kMaxWebpDimension || h > kMaxWebpDimension) {
-    wchar_t buf[160];
-    swprintf(buf, 160,
-             L"image dimensions (%ux%u) exceed the WebP limit of %u pixels "
-             L"per side",
-             w, h, kMaxWebpDimension);
+  if (w > options.max_dimension || h > options.max_dimension) {
+    wchar_t buf[192];
+    if (options.dimension_limit_name &&
+        options.dimension_limit_name[0] != L'\0') {
+      swprintf(buf, 192,
+               L"image dimensions (%ux%u) exceed the %ls limit of %u pixels "
+               L"per side",
+               w, h, options.dimension_limit_name,
+               (unsigned)options.max_dimension);
+    } else {
+      swprintf(buf, 192,
+               L"image dimensions (%ux%u) exceed the limit of %u pixels per "
+               L"side",
+               w, h, (unsigned)options.max_dimension);
+    }
     *err = buf;
     return false;
   }
@@ -259,20 +276,53 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
     *err = FormatHr(L"WIC GetPixelFormat", hr);
     return false;
   }
-  NativeFormatInfo finfo = QueryNativeFormat(factory, native);
+
+  const bool bgr_alpha_mode = options.mode == WicDecodeMode::kBgr8Alpha;
   const bool gray_hint =
       (container == Container::kPng || container == Container::kTiff) &&
       pl::ProbeWicGrayscaleHint(path) == pl::WicGrayscaleHint::kGray;
-  if (gray_hint) {
-    finfo.gray = true;
+
+  NativeFormatInfo finfo;
+  if (bgr_alpha_mode) {
+    // The alpha path needs the pixel format capabilities; the RGB mode keeps
+    // the lighter classification-only path.
+    finfo = QueryNativeFormat(factory, native);
+  } else {
+    finfo.gray = pl::IsWicGrayPixelFormat(native);
+    finfo.deep = pl::IsWicDeepPixelFormat(native);
   }
-  // Indexed formats may carry transparency through the palette even though
-  // SupportsTransparency() reports FALSE, so decode them to BGRA and inspect
-  // the alpha values.
-  const bool alpha_path = finfo.supports_transparency || finfo.indexed;
-  const WICPixelFormatGUID target =
-      alpha_path ? GUID_WICPixelFormat32bppBGRA : GUID_WICPixelFormat24bppBGR;
-  const uint32_t bytes_per_pixel = alpha_path ? 4u : 3u;
+  if (gray_hint) finfo.gray = true;
+  const bool source_gray = finfo.gray;
+  const bool source_deep = finfo.deep;
+
+  bool alpha_path = false;
+  WICPixelFormatGUID target;
+  int channels = 3;
+  uint32_t bytes_per_sample = 1;
+  bool deep = false;
+  bool gray = false;
+  uint32_t bytes_per_pixel = 0;
+  if (bgr_alpha_mode) {
+    // Indexed formats may carry transparency through the palette even though
+    // SupportsTransparency() reports FALSE, so decode them to BGRA and inspect
+    // the alpha values.
+    alpha_path = finfo.supports_transparency || finfo.indexed;
+    target = alpha_path ? GUID_WICPixelFormat32bppBGRA
+                        : GUID_WICPixelFormat24bppBGR;
+    bytes_per_pixel = alpha_path ? 4u : 3u;
+  } else {
+    deep = source_deep;
+    gray = source_gray;
+    if (gray) {
+      target =
+          deep ? GUID_WICPixelFormat16bppGray : GUID_WICPixelFormat8bppGray;
+    } else {
+      target = deep ? GUID_WICPixelFormat48bppRGB : GUID_WICPixelFormat24bppRGB;
+    }
+    channels = gray ? 1 : 3;
+    bytes_per_sample = deep ? 2 : 1;
+    bytes_per_pixel = (uint32_t)channels * bytes_per_sample;
+  }
 
   const bool direct_copy = IsEqualGUID(native, target) != 0;
   ComPtr<IWICFormatConverter> converter;
@@ -318,39 +368,48 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
     return false;
   }
 
-  // Drop a fully opaque alpha channel: WebP files without an ALPH chunk (or
-  // alpha in VP8L) are smaller and avoid the VP8X/ALPH overhead.
   bool has_alpha = false;
-  if (alpha_path) {
-    const size_t count = (size_t)w * (size_t)h;
-    for (size_t i = 0; i < count; ++i) {
-      if (out->pixels[i * 4 + 3] != 255) {
-        has_alpha = true;
-        break;
-      }
-    }
-    if (!has_alpha) {
-      // Compact BGRA -> BGR in place (destination never overtakes source).
+  if (bgr_alpha_mode) {
+    if (alpha_path) {
+      const size_t count = (size_t)w * (size_t)h;
       for (size_t i = 0; i < count; ++i) {
-        const size_t src = i * 4;
-        const size_t dst = i * 3;
-        out->pixels[dst] = out->pixels[src];
-        out->pixels[dst + 1] = out->pixels[src + 1];
-        out->pixels[dst + 2] = out->pixels[src + 2];
+        if (out->pixels[i * 4 + 3] != 255) {
+          has_alpha = true;
+          break;
+        }
       }
-      out->pixels.resize(count * 3);
+      if (!has_alpha) {
+        // Drop a fully opaque alpha channel (in place; the destination never
+        // overtakes the source).
+        for (size_t i = 0; i < count; ++i) {
+          const size_t src = i * 4;
+          const size_t dst = i * 3;
+          out->pixels[dst] = out->pixels[src];
+          out->pixels[dst + 1] = out->pixels[src + 1];
+          out->pixels[dst + 2] = out->pixels[src + 2];
+        }
+        out->pixels.resize(count * 3);
+        channels = 3;
+      } else {
+        channels = 4;
+      }
+    } else {
+      channels = 3;
     }
+    deep = false;
   }
 
   out->width = w;
   out->height = h;
-  out->source_16bit = finfo.deep;
-  out->was_gray = finfo.gray;
+  out->is_16bit = deep;
+  out->channels = channels;
   out->has_alpha = has_alpha;
+  out->source_16bit = source_deep;
+  out->was_gray = source_gray;
 
   wchar_t fmt[64];
   swprintf(fmt, 64, L"%ls %ls-bit %ls", ContainerName(container),
-           finfo.deep ? L"16" : L"8", finfo.gray ? L"gray" : L"RGB");
+           source_deep ? L"16" : L"8", source_gray ? L"gray" : L"RGB");
   out->format = fmt;
 
   // ICC profile.
@@ -369,27 +428,24 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
   // EXIF (stored as a complete APP1 payload starting with "Exif\0\0") and XMP
   // (raw XMP packet bytes). BMP and GIF carry no EXIF/XMP metadata.
   if (container == Container::kJpeg) {
-    ExtractMetadataFromJpegFile(path, &out->exif, &out->xmp, warnings);
-    std::vector<uint8_t> iptc;
-    if (ExtractIptcFromJpegFile(path, &iptc, warnings) && warnings) {
-      warnings->push_back(
-          "IPTC metadata is not supported in WebP output; IPTC was skipped");
+    if (options.collect_extended_xmp) {
+      ExtractMetadataFromJpegFile(path, &out->exif, &out->xmp, warnings,
+                                  &out->xmp_extended);
+    } else {
+      ExtractMetadataFromJpegFile(path, &out->exif, &out->xmp, warnings);
     }
+    ExtractIptcFromJpegFile(path, &out->iptc, warnings);
   } else if (container == Container::kPng) {
     ExtractMetadataFromPngFile(path, &out->exif, &out->xmp, warnings);
-    std::vector<uint8_t> iptc;
-    if (ExtractIptcFromPngFile(path, &iptc, warnings) && warnings) {
-      warnings->push_back(
-          "IPTC metadata is not supported in WebP output; IPTC was skipped");
-    }
+    ExtractIptcFromPngFile(path, &out->iptc, warnings);
   } else if (container == Container::kTiff) {
     ComPtr<IWICMetadataQueryReader> reader;
     bool reader_ok = false;
     if (SUCCEEDED(frame->GetMetadataQueryReader(&reader)) && reader) {
       reader_ok = true;
     }
-    const TiffExifStatus exif_st =
-        ExtractExifFromTiffFile(path, kMaxExifBytes, &out->exif, warnings);
+    const TiffExifStatus exif_st = ExtractExifFromTiffFile(
+        path, options.max_exif_bytes, &out->exif, warnings);
     if ((exif_st == TiffExifStatus::kUnsupported ||
          exif_st == TiffExifStatus::kMalformed) &&
         reader_ok) {
@@ -411,11 +467,7 @@ bool DecodeImageWithWic(IWICImagingFactory* factory, const std::wstring& path,
     if (st == XmpStatus::kTooLarge && warnings) {
       warnings->push_back("XMP data is too large; XMP was skipped");
     }
-    std::vector<uint8_t> iptc;
-    if (ExtractIptcFromTiffFile(path, &iptc, warnings) && warnings) {
-      warnings->push_back(
-          "IPTC metadata is not supported in WebP output; IPTC was skipped");
-    }
+    ExtractIptcFromTiffFile(path, &out->iptc, warnings);
   }
   return true;
 }

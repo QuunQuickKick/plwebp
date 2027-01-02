@@ -26,6 +26,7 @@ add_library(plcommon STATIC
   src/iptc.cc
   src/job.cc
   src/wic.cc
+  src/wic_decode.cc
 )
 add_library(pl::common ALIAS plcommon)
 
